@@ -4,6 +4,8 @@ name: Antigravity Side APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [build/antigravity-lite]
 
 permissions:
   contents: read
