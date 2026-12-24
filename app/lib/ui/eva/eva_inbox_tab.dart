@@ -8,18 +8,18 @@ import '../../eva/eva_cached_agent_sessions.dart';
 import '../../feel/feel.dart';
 import '../../runtime/runtime_bridge.dart' show RuntimePhase;
 import '../../runtime/runtime_state.dart' show localRuntimeProvider;
+import '../../state/agent_archive_state.dart';
 import '../../state/agent_backend_state.dart';
 import '../../state/agent_live_state.dart';
 import '../../state/connection_state.dart';
 import '../../state/engine_control.dart';
 import '../../state/eva_ui_state.dart';
 import '../../state/session_attention_state.dart';
-import '../../state/session_deletion_state.dart';
 import '../../state/sessions_state.dart';
 import '../chat/agent_chat_screen.dart';
 import '../chat/chat_screen.dart';
 import '../chat/media/media_format.dart' show chatTitleShown;
-import '../shell/drawer/session_deletion.dart';
+import '../common/brief_notice.dart';
 import 'eva_combat_cores_sheet.dart';
 import 'eva_inbox_widgets.dart';
 import 'eva_theme.dart';
@@ -63,6 +63,7 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
   bool _searchOpen = false;
   String _query = '';
   bool _manageMode = false;
+  bool _showArchived = false;
   final Set<String> _selectedKeys = {};
 
   @override
@@ -132,28 +133,139 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
     );
   }
 
-  Future<void> _batchDelete(List<EvaInboxEntry> entries) async {
-    final dshIds = [
-      for (final e in entries)
-        if (_selectedKeys.contains(e.key) && e.dshSessionId != null) e.dshSessionId!,
+  Future<void> _archiveEntries(List<EvaInboxEntry> targets, {required bool unarchive}) async {
+    if (targets.isEmpty) return;
+    int ok = 0;
+    int failed = 0;
+    final sessionsCtrl = ref.read(sessionsProvider.notifier);
+    final agentArchCtrl = ref.read(agentArchiveProvider.notifier);
+    for (final e in targets) {
+      try {
+        if (e.dshSessionId != null) {
+          if (unarchive) {
+            await sessionsCtrl.unarchive(e.dshSessionId!);
+          } else {
+            await sessionsCtrl.archive(e.dshSessionId!);
+          }
+        } else {
+          if (unarchive) {
+            await agentArchCtrl.restore(e.key);
+          } else {
+            await agentArchCtrl.archive(e.key);
+          }
+        }
+        ok++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _manageMode = false;
+      _selectedKeys.clear();
+    });
+    if (ok > 0) {
+      showBriefNotice(context, unarchive ? '已恢复 $ok 条对话' : '已归档 $ok 条对话');
+    } else if (failed > 0) {
+      showBriefNotice(context, unarchive ? '恢复失败，请确认本机核心已连接' : '归档失败，请确认本机核心已连接');
+    }
+  }
+
+  Future<void> _deleteEntries(List<EvaInboxEntry> targets) async {
+    if (targets.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(targets.length == 1 ? '删除对话' : '删除选中的 ${targets.length} 条对话'),
+        content: Text(
+          targets.length == 1
+              ? '确定彻底删除「${targets.single.title}」？此操作不可撤销。'
+              : '确定彻底删除选中的 ${targets.length} 条对话？此操作不可撤销。',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('取消')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    int deleted = 0;
+    int archivedFallback = 0;
+    int failed = 0;
+    final conn = ref.read(activeConnectionProvider).value;
+    final sessionsCtrl = ref.read(sessionsProvider.notifier);
+    final agentArchCtrl = ref.read(agentArchiveProvider.notifier);
+    final currentId = ref.read(currentSessionProvider);
+
+    for (final e in targets) {
+      if (e.dshSessionId != null) {
+        final sid = e.dshSessionId!;
+        if (conn == null) {
+          failed++;
+          continue;
+        }
+        try {
+          await conn.client.deleteSessionPermanently(sid);
+          sessionsCtrl.confirmDeleted(sid);
+          if (currentId == sid) {
+            ref.read(currentSessionProvider.notifier).select(null);
+          }
+          deleted++;
+        } catch (_) {
+          // If the host build does not support hard delete or session was busy, fall back cleanly to archive.
+          try {
+            await sessionsCtrl.archive(sid);
+            if (currentId == sid) {
+              ref.read(currentSessionProvider.notifier).select(null);
+            }
+            archivedFallback++;
+          } catch (_) {
+            failed++;
+          }
+        }
+      } else {
+        try {
+          await agentArchCtrl.deleteForever(e.key);
+          deleted++;
+        } catch (_) {
+          failed++;
+        }
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _manageMode = false;
+      _selectedKeys.clear();
+    });
+    if (deleted > 0 && archivedFallback == 0) {
+      showBriefNotice(context, '已删除 $deleted 条对话');
+    } else if (archivedFallback > 0) {
+      showBriefNotice(context, '已处理 ${deleted + archivedFallback} 条（其中 $archivedFallback 条已移入归档）');
+    } else if (failed > 0) {
+      showBriefNotice(context, '删除失败，请检查引擎连接或先停止运行中的对话');
+    }
+  }
+
+  Future<void> _batchArchive(List<EvaInboxEntry> visibleEntries) async {
+    final targets = [
+      for (final e in visibleEntries)
+        if (_selectedKeys.contains(e.key)) e,
     ];
-    if (dshIds.isEmpty) {
-      setState(() {
-        _manageMode = false;
-        _selectedKeys.clear();
-      });
-      return;
-    }
-    final owner = SessionDeletionOwner.capture(ProviderScope.containerOf(context, listen: false));
-    if (owner != null && mounted) {
-      await deleteSessionsFlow(context, ref, dshIds, owner: owner);
-    }
-    if (mounted) {
-      setState(() {
-        _manageMode = false;
-        _selectedKeys.clear();
-      });
-    }
+    await _archiveEntries(targets, unarchive: _showArchived);
+  }
+
+  Future<void> _batchDelete(List<EvaInboxEntry> visibleEntries) async {
+    final targets = [
+      for (final e in visibleEntries)
+        if (_selectedKeys.contains(e.key)) e,
+    ];
+    await _deleteEntries(targets);
   }
 
   Future<void> _batchPin() async {
@@ -169,35 +281,40 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
     }
   }
 
-  Future<void> _showRowMenu(String pinKey, {String? deleteSessionId}) async {
+  Future<void> _showRowMenu(EvaInboxEntry entry, {bool isArchived = false}) async {
     Feel.tick();
-    final pinned = ref.read(evaUiProvider).pinnedSessionIds.contains(pinKey);
+    final pinned = ref.read(evaUiProvider).pinnedSessionIds.contains(entry.key);
     await showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: Icon(pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded),
-              title: Text(pinned ? '取消置顶' : '置顶到顶部'),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                unawaited(ref.read(evaUiProvider.notifier).togglePin(pinKey));
-              },
-            ),
-            if (deleteSessionId != null)
+            if (!isArchived)
               ListTile(
-                leading: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
-                title: const Text('删除会话', style: TextStyle(color: Colors.redAccent)),
-                onTap: () async {
-                  final owner = SessionDeletionOwner.capture(ProviderScope.containerOf(context, listen: false));
+                leading: Icon(pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded),
+                title: Text(pinned ? '取消置顶' : '置顶到顶部'),
+                onTap: () {
                   Navigator.of(ctx).pop();
-                  if (owner != null && mounted) {
-                    await deleteSessionsFlow(context, ref, [deleteSessionId], owner: owner);
-                  }
+                  unawaited(ref.read(evaUiProvider.notifier).togglePin(entry.key));
                 },
               ),
+            ListTile(
+              leading: Icon(isArchived ? Icons.unarchive_outlined : Icons.archive_outlined),
+              title: Text(isArchived ? '取消归档（恢复到列表）' : '归档会话'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_archiveEntries([entry], unarchive: isArchived));
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+              title: const Text('彻底删除', style: TextStyle(color: Colors.redAccent)),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_deleteEntries([entry]));
+              },
+            ),
           ],
         ),
       ),
@@ -213,6 +330,8 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
     final runtimePhase = ref.watch(localRuntimeProvider.select((r) => r.status.phase));
     final connected = conn != null;
     final sessions = ref.watch(sessionsProvider).value ?? const <SessionSummary>[];
+    final archivedDshSessions = ref.read(sessionsProvider.notifier).archivedSessions;
+    final agentArchive = ref.watch(agentArchiveProvider);
     final pendingMap = ref.watch(pendingInteractionsProvider);
     final unreadSet = ref.watch(unreadSessionIdsProvider);
     final cachedAgents = ref.watch(evaCachedAgentSessionsProvider).value ?? const <EvaCachedAgentSession>[];
@@ -222,37 +341,47 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
 
     // Unified 1v1 Single-Chat entries ONLY (STRICTLY ZERO Hive rooms!)
     final filterId = widget.agentFilterId;
-    final entries = <EvaInboxEntry>[];
+    final activeEntries = <EvaInboxEntry>[];
+    final archivedEntries = <EvaInboxEntry>[];
     final liveAgentSessionKeys = <String>{};
 
-    // 1) Built-in DSH / DeepSeek 1v1 sessions
+    EvaInboxEntry buildDshEntry(SessionSummary s, {required bool archived}) {
+      final rawTitle = s.title?.trim();
+      final title = rawTitle != null && rawTitle.isNotEmpty ? chatTitleShown(rawTitle) : '未命名对话';
+      final pendingKind = archived ? null : pendingMap[s.sessionId];
+      final key = 'dsh:${s.sessionId}';
+      late final EvaInboxEntry entry;
+      entry = EvaInboxEntry(
+        key: key,
+        title: title,
+        subtitle: archived
+            ? '已归档 · 长按可恢复或删除'
+            : pendingKind != null
+            ? '${pendingKind.label} · 点击立即处理'
+            : s.running
+            ? 'DeepSeek · 正在执行中…'
+            : (s.cwd?.split('/').last ?? 'DeepSeek / DSH 主核心'),
+        kind: 'deepseek',
+        running: !archived && s.running,
+        pending: pendingKind != null,
+        unread: !archived && unreadSet.contains(s.sessionId),
+        pinned: !archived && eva.pinnedSessionIds.contains(key),
+        updatedMs: s.updatedAt.millisecondsSinceEpoch,
+        dshSessionId: s.sessionId,
+        coreLabel: 'DeepSeek',
+        onTap: () => _openDshChat(s.sessionId),
+        onLongPress: () => unawaited(_showRowMenu(entry, isArchived: archived)),
+      );
+      return entry;
+    }
+
+    // 1) Built-in DSH / DeepSeek 1v1 sessions (active + archived)
     if (filterId == null || filterId == 'dsh') {
       for (final s in sessions.where((s) => s.parentSessionId == null)) {
-        final rawTitle = s.title?.trim();
-        final title = rawTitle != null && rawTitle.isNotEmpty ? chatTitleShown(rawTitle) : '未命名对话';
-        final pendingKind = pendingMap[s.sessionId];
-        final key = 'dsh:${s.sessionId}';
-        entries.add(
-          EvaInboxEntry(
-            key: key,
-            title: title,
-            subtitle: pendingKind != null
-                ? '${pendingKind.label} · 点击立即处理'
-                : s.running
-                ? 'DeepSeek · 正在执行中…'
-                : (s.cwd?.split('/').last ?? 'DeepSeek / DSH 主核心'),
-            kind: 'deepseek',
-            running: s.running,
-            pending: pendingKind != null,
-            unread: unreadSet.contains(s.sessionId),
-            pinned: eva.pinnedSessionIds.contains(key),
-            updatedMs: s.updatedAt.millisecondsSinceEpoch,
-            dshSessionId: s.sessionId,
-            coreLabel: 'DeepSeek',
-            onTap: () => _openDshChat(s.sessionId),
-            onLongPress: () => unawaited(_showRowMenu(key, deleteSessionId: s.sessionId)),
-          ),
-        );
+        activeEntries.add(buildDshEntry(s, archived: false));
+      }
+      for (final s in archivedDshSessions.where((s) => s.parentSessionId == null)) {
+        archivedEntries.add(buildDshEntry(s, archived: true));
       }
     }
 
@@ -262,27 +391,31 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
         if (filterId != null && a.backendId != filterId) continue;
         liveAgentSessionKeys.add('${a.backendId}:${a.sessionId}');
         final key = 'agent:${a.backendId}:${a.sessionId}';
+        if (agentArchive.deleted.contains(key)) continue;
+        final isArch = agentArchive.archived.contains(key);
         final title = a.title?.trim().isNotEmpty == true ? a.title!.trim() : a.backendId;
-        entries.add(
-          EvaInboxEntry(
-            key: key,
-            title: title,
-            subtitle: a.status == 'requires-action'
-                ? '等待你审批/回复'
-                : a.status == 'running'
-                ? '${a.model ?? a.backendId} · 正在执行中…'
-                : (a.model ?? a.backendId),
-            kind: a.backendId,
-            running: a.status == 'running',
-            pending: a.status == 'requires-action',
-            unread: a.status == 'requires-action',
-            pinned: eva.pinnedSessionIds.contains(key),
-            updatedMs: (a.lastActive ?? DateTime.now()).millisecondsSinceEpoch,
-            coreLabel: a.backendId == 'acp:agy' ? 'Antigravity' : a.backendId,
-            onTap: () => _openExternalAgent(a.backendId),
-            onLongPress: () => unawaited(_showRowMenu(key)),
-          ),
+        late final EvaInboxEntry entry;
+        entry = EvaInboxEntry(
+          key: key,
+          title: title,
+          subtitle: isArch
+              ? '已归档 · 长按可恢复或删除'
+              : a.status == 'requires-action'
+              ? '等待你审批/回复'
+              : a.status == 'running'
+              ? '${a.model ?? a.backendId} · 正在执行中…'
+              : (a.model ?? a.backendId),
+          kind: a.backendId,
+          running: !isArch && a.status == 'running',
+          pending: !isArch && a.status == 'requires-action',
+          unread: !isArch && a.status == 'requires-action',
+          pinned: !isArch && eva.pinnedSessionIds.contains(key),
+          updatedMs: (a.lastActive ?? DateTime.now()).millisecondsSinceEpoch,
+          coreLabel: a.backendId == 'acp:agy' ? 'Antigravity' : a.backendId,
+          onTap: () => _openExternalAgent(a.backendId),
+          onLongPress: () => unawaited(_showRowMenu(entry, isArchived: isArch)),
         );
+        (isArch ? archivedEntries : activeEntries).add(entry);
       }
 
       // 3) Passively Cached Dormant External Combat Core History (Antigravity / Claude / Codex / OpenCode)
@@ -291,27 +424,32 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
         if (filterId != null && c.backendId != filterId) continue;
         if (liveAgentSessionKeys.contains('${c.backendId}:${c.session.id}')) continue;
         final key = 'agent:${c.backendId}:${c.session.id}';
+        if (agentArchive.deleted.contains(key)) continue;
+        final isArch = agentArchive.archived.contains(key);
         final title = c.session.title.trim().isNotEmpty ? c.session.title.trim() : '${c.backendLabel} 历史对话';
-        entries.add(
-          EvaInboxEntry(
-            key: key,
-            title: title,
-            subtitle: '${c.backendLabel}${c.session.model != null ? ' · ${c.session.model}' : ''}',
-            kind: c.backendId,
-            running: false,
-            pending: false,
-            unread: false,
-            pinned: eva.pinnedSessionIds.contains(key),
-            updatedMs: c.session.updatedAt?.millisecondsSinceEpoch ?? 0,
-            coreLabel: c.backendLabel,
-            onTap: () => _openExternalAgent(c.backendId, resumeSummary: c.session),
-            onLongPress: () => unawaited(_showRowMenu(key)),
-          ),
+        late final EvaInboxEntry entry;
+        entry = EvaInboxEntry(
+          key: key,
+          title: title,
+          subtitle: isArch
+              ? '已归档 · 长按可恢复或删除'
+              : '${c.backendLabel}${c.session.model != null ? ' · ${c.session.model}' : ''}',
+          kind: c.backendId,
+          running: false,
+          pending: false,
+          unread: false,
+          pinned: !isArch && eva.pinnedSessionIds.contains(key),
+          updatedMs: c.session.updatedAt?.millisecondsSinceEpoch ?? 0,
+          coreLabel: c.backendLabel,
+          onTap: () => _openExternalAgent(c.backendId, resumeSummary: c.session),
+          onLongPress: () => unawaited(_showRowMenu(entry, isArchived: isArch)),
         );
+        (isArch ? archivedEntries : activeEntries).add(entry);
       }
     }
 
-    final totalPending = entries.where((e) => e.pending).length;
+    final entries = _showArchived ? archivedEntries : activeEntries;
+    final totalPending = activeEntries.where((e) => e.pending).length;
     final filtered = entries.where((e) {
       if (_query.isEmpty) return true;
       return e.title.toLowerCase().contains(_query) ||
@@ -438,10 +576,36 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
                           ),
                         ),
 
-                      if (totalPending > 0)
+                      if (archivedEntries.isNotEmpty || _showArchived)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                          child: Row(
+                            children: [
+                              ChoiceChip(
+                                label: Text('全部对话 (${activeEntries.length})'),
+                                selected: !_showArchived,
+                                onSelected: (_) => setState(() {
+                                  _showArchived = false;
+                                  _selectedKeys.clear();
+                                }),
+                              ),
+                              const SizedBox(width: 8),
+                              ChoiceChip(
+                                label: Text('已归档 (${archivedEntries.length})'),
+                                selected: _showArchived,
+                                onSelected: (_) => setState(() {
+                                  _showArchived = true;
+                                  _selectedKeys.clear();
+                                }),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                      if (totalPending > 0 && !_showArchived)
                         Builder(
                           builder: (_) {
-                            final firstPending = entries.firstWhere((x) => x.pending);
+                            final firstPending = activeEntries.firstWhere((x) => x.pending);
                             return InkWell(
                               onTap: firstPending.onTap,
                               child: Container(
@@ -555,20 +719,30 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
                 ),
                 child: Row(
                   children: [
+                    if (!_showArchived) ...[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => unawaited(_batchPin()),
+                          icon: const Icon(Icons.push_pin_outlined, size: 15),
+                          label: const Text('置顶', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => unawaited(_batchPin()),
-                        icon: const Icon(Icons.push_pin_outlined, size: 16),
-                        label: Text('置顶 (${_selectedKeys.length})'),
+                        onPressed: () => unawaited(_batchArchive(entries)),
+                        icon: Icon(_showArchived ? Icons.unarchive_outlined : Icons.archive_outlined, size: 15),
+                        label: Text(_showArchived ? '恢复' : '归档', maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(backgroundColor: tokens.semanticDanger),
                         onPressed: () => unawaited(_batchDelete(entries)),
-                        icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                        label: const Text('删除选中'),
+                        icon: const Icon(Icons.delete_outline_rounded, size: 15),
+                        label: Text('删除 (${_selectedKeys.length})', maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ),
                   ],
