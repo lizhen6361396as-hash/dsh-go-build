@@ -170,6 +170,11 @@ flutter:
           weight: 700
         - asset: assets/fonts/EvaMatisse-Black.ttf
           weight: 900
+    # Authentic EVA / NERV 7-segment display typeface (DSEG7 Classic Bold, SIL OFL 1.1).
+    - family: Dseg7
+      fonts:
+        - asset: assets/fonts/DSEG7Classic-Bold.ttf
+          weight: 700
     # The Whale Island card's serif and italic: subsets made by
     # tool/make_whale_island_fonts.py (lib/ui/whale_island/whale_island_poster.dart).
 

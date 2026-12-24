@@ -707,7 +707,8 @@ class EvaHeaderActionPill extends StatelessWidget {
   }
 }
 
-/// Dual-skin EVA 7-segment CustomPainter (restored exact crisp symmetrical hexagonal 06369d77 geometry).
+/// Authentic EVA NERV 7-segment display powered by real bundled `DSEG7Classic-Bold.ttf` (SIL OFL 1.1)
+/// with pixel-aligned unlit `88:88` ghost segments and warm molten-amber / ROE crimson bloom.
 class EvaSevenSegmentText extends StatelessWidget {
   const EvaSevenSegmentText({
     super.key,
@@ -728,207 +729,88 @@ class EvaSevenSegmentText extends StatelessWidget {
   final bool showGhostSegments;
   final String? semanticsLabel;
 
-  double _estimateWidth() {
-    final dw = digitHeight * 0.54;
-    final gap = digitHeight * 0.13;
-    double w = 0;
-    for (int i = 0; i < text.length; i++) {
-      final ch = text[i];
-      if (ch == ':' || ch == '.') {
-        w += digitHeight * 0.20;
-      } else if (ch == ' ') {
-        w += digitHeight * 0.22;
-      } else if (ch == '%') {
-        w += digitHeight * 0.42;
-      } else {
-        w += dw;
-      }
-      if (i < text.length - 1) w += gap;
-    }
-    return math.max(8.0, w);
-  }
-
   @override
   Widget build(BuildContext context) {
     final lit = overrideLitColor ??
-        (skin == EvaClockSkin.roe ? const Color(0xFFFF2345) : const Color(0xFFFFB32B));
-    final width = _estimateWidth();
+        (skin == EvaClockSkin.roe ? const Color(0xFFFF2345) : const Color(0xFFFFA81B));
+    final hasPct = text.endsWith('%');
+    final rawMain = (hasPct ? text.substring(0, text.length - 1) : text).replaceAll('—', '-');
+    final ghostMain = rawMain.replaceAll(RegExp(r'[0-9\-]'), '8');
+    final fontSize = digitHeight * 0.90;
+    final shadows = glowScale <= 0
+        ? null
+        : <Shadow>[
+            Shadow(
+              color: lit.withValues(alpha: (0.42 * glowScale).clamp(0.0, 0.72)),
+              blurRadius: 11 * glowScale,
+            ),
+            Shadow(
+              color: lit.withValues(alpha: (0.60 * glowScale).clamp(0.0, 0.85)),
+              blurRadius: 3.2 * glowScale,
+            ),
+          ];
+
+    final digitStyle = TextStyle(
+      fontFamily: 'Dseg7',
+      fontSize: fontSize,
+      fontWeight: FontWeight.w700,
+      height: 1.04,
+      letterSpacing: digitHeight * 0.04,
+      color: lit,
+      shadows: shadows,
+    );
+
+    final digitWidget = Stack(
+      alignment: Alignment.centerLeft,
+      children: [
+        if (showGhostSegments)
+          Text(
+            ghostMain,
+            maxLines: 1,
+            softWrap: false,
+            style: digitStyle.copyWith(
+              color: lit.withValues(alpha: 0.065),
+              shadows: const [],
+            ),
+          ),
+        Text(
+          rawMain,
+          maxLines: 1,
+          softWrap: false,
+          style: digitStyle,
+        ),
+      ],
+    );
+
     return Semantics(
       label: semanticsLabel ?? text,
       child: RepaintBoundary(
-        child: SizedBox(
-          width: width,
-          height: digitHeight,
-          child: CustomPaint(
-            painter: _EvaSevenSegPainter(
-              text: text,
-              skin: skin,
-              litColor: lit,
-              glowScale: glowScale,
-              showGhost: showGhostSegments,
-            ),
-          ),
-        ),
+        child: hasPct
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  digitWidget,
+                  Padding(
+                    padding: EdgeInsets.only(left: digitHeight * 0.10, bottom: digitHeight * 0.05),
+                    child: Text(
+                      '%',
+                      style: TextStyle(
+                        fontFamily: 'JetBrainsMono',
+                        fontSize: digitHeight * 0.44,
+                        fontWeight: FontWeight.w800,
+                        height: 1.0,
+                        color: lit.withValues(alpha: 0.92),
+                        shadows: shadows,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : digitWidget,
       ),
     );
   }
-}
-
-class _EvaSevenSegPainter extends CustomPainter {
-  const _EvaSevenSegPainter({
-    required this.text,
-    required this.skin,
-    required this.litColor,
-    required this.glowScale,
-    required this.showGhost,
-  });
-
-  final String text;
-  final EvaClockSkin skin;
-  final Color litColor;
-  final double glowScale;
-  final bool showGhost;
-
-  static const Map<String, int> _masks = {
-    '0': 1 | 2 | 4 | 8 | 16 | 32,
-    '1': 2 | 4,
-    '2': 1 | 2 | 64 | 16 | 8,
-    '3': 1 | 2 | 64 | 4 | 8,
-    '4': 32 | 64 | 2 | 4,
-    '5': 1 | 32 | 64 | 4 | 8,
-    '6': 1 | 32 | 64 | 4 | 8 | 16,
-    '7': 1 | 2 | 4,
-    '8': 1 | 2 | 4 | 8 | 16 | 32 | 64,
-    '9': 1 | 2 | 4 | 8 | 32 | 64,
-    '-': 64,
-    '—': 64,
-  };
-
-  Path _hSeg(double x, double y, double len, double t, {required bool isRoe}) {
-    final h = t * 0.5;
-    final cut = isRoe ? h * 0.72 : h * 1.05;
-    return Path()
-      ..moveTo(x + cut, y - h)
-      ..lineTo(x + len - cut, y - h)
-      ..lineTo(x + len, y)
-      ..lineTo(x + len - cut, y + h)
-      ..lineTo(x + cut, y + h)
-      ..lineTo(x, y)
-      ..close();
-  }
-
-  Path _vSeg(double x, double y, double len, double t, {required bool isRoe}) {
-    final h = t * 0.5;
-    final cut = isRoe ? h * 0.72 : h * 1.05;
-    return Path()
-      ..moveTo(x, y)
-      ..lineTo(x + h, y + cut)
-      ..lineTo(x + h, y + len - cut)
-      ..lineTo(x, y + len)
-      ..lineTo(x - h, y + len - cut)
-      ..lineTo(x - h, y + cut)
-      ..close();
-  }
-
-  List<Path> _digitPaths(double ox, double w, double h) {
-    final isRoe = skin == EvaClockSkin.roe;
-    // Balanced athletic EVA 7-segment stroke (0.156*h): crisp glowing presence with generous inner counters
-    final t = h * (isRoe ? 0.165 : 0.156);
-    final gap = t * 0.24;
-    final halfT = t * 0.5;
-    final midY = h * 0.5;
-    return [
-      _hSeg(ox + halfT + gap, halfT, w - t - gap * 2, t, isRoe: isRoe),
-      _vSeg(ox + w - halfT, halfT + gap, midY - halfT - gap * 2, t, isRoe: isRoe),
-      _vSeg(ox + w - halfT, midY + gap, h - midY - halfT - gap * 2, t, isRoe: isRoe),
-      _hSeg(ox + halfT + gap, h - halfT, w - t - gap * 2, t, isRoe: isRoe),
-      _vSeg(ox + halfT, midY + gap, h - midY - halfT - gap * 2, t, isRoe: isRoe),
-      _vSeg(ox + halfT, halfT + gap, midY - halfT - gap * 2, t, isRoe: isRoe),
-      _hSeg(ox + halfT + gap, midY, w - t - gap * 2, t, isRoe: isRoe),
-    ];
-  }
-
-  void _drawGlowingPath(Canvas canvas, Path path) {
-    if (glowScale > 0) {
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = litColor.withValues(alpha: (0.20 * glowScale).clamp(0.0, 0.42))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5.5 * glowScale),
-      );
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = litColor.withValues(alpha: (0.44 * glowScale).clamp(0.0, 0.72))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.8 * glowScale),
-      );
-    }
-    canvas.drawPath(path, Paint()..color = litColor);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final h = size.height;
-    final dw = h * 0.54;
-    final charGap = h * 0.13;
-    final ghostPaint = Paint()..color = litColor.withValues(alpha: 0.055);
-    double x = 0;
-
-    for (int i = 0; i < text.length; i++) {
-      final ch = text[i];
-      if (ch == ':') {
-        final cw = h * 0.20;
-        final dot = h * 0.11;
-        final cx = x + cw * 0.5;
-        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.32), width: dot, height: dot)));
-        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.68), width: dot, height: dot)));
-        x += cw + charGap;
-      } else if (ch == '.') {
-        final cw = h * 0.20;
-        final dot = h * 0.12;
-        final cx = x + cw * 0.5;
-        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h - dot * 0.6), width: dot, height: dot)));
-        x += cw + charGap;
-      } else if (ch == ' ') {
-        x += h * 0.22 + charGap;
-      } else if (ch == '%') {
-        final cw = h * 0.42;
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '%',
-            style: TextStyle(
-              color: litColor.withValues(alpha: 0.92),
-              fontSize: h * 0.46,
-              fontWeight: FontWeight.w800,
-              fontFamily: 'JetBrainsMono',
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, Offset(x + 1, h - tp.height - 1));
-        x += cw + charGap;
-      } else {
-        final mask = _masks[ch] ?? 0;
-        final segs = _digitPaths(x, dw, h);
-        for (int s = 0; s < 7; s++) {
-          if ((mask & (1 << s)) != 0) {
-            _drawGlowingPath(canvas, segs[s]);
-          } else if (showGhost) {
-            canvas.drawPath(segs[s], ghostPaint);
-          }
-        }
-        x += dw + charGap;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _EvaSevenSegPainter old) =>
-      old.text != text ||
-      old.skin != skin ||
-      old.litColor != litColor ||
-      old.glowScale != glowScale ||
-      old.showGhost != showGhost;
 }
 
 /// Dark cockpit borderless OLED Activity Limit 24H clock strip (1:1 faithful to velon-02-dark-cockpit-v5.png).

@@ -176,10 +176,53 @@ class EvaBottomChamferBar extends StatelessWidget {
           child: SizedBox(
             height: 52,
             child: active
-                ? (isDark && edgeLeft
-                    ? _SlantedDarkEdgeKeycap(
-                        mirrorRight: false,
-                        child: Column(
+                ? EvaChamferBox(
+                    // Exact Euclidean concentric chamfer inside outer 18dp cut with 5dp padding:
+                    // inner = 18 - 5*(2 - sqrt(2)) = 15.07dp -> 100% parallel gap on top, bottom & 45° bevels!
+                    tl: edgeLeft ? 15 : 9,
+                    bl: edgeLeft ? 15 : 9,
+                    tr: edgeRight ? 15 : 9,
+                    br: edgeRight ? 15 : 9,
+                    gradient: isDark
+                        ? const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFFEDE8DC), Color(0xFFDCD5C5), Color(0xFFCDC5B3)],
+                          )
+                        : const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFF2C323E), Color(0xFF171B22), Color(0xFF0E1015)],
+                          ),
+                    borderGradient: isDark
+                        ? const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFFFFFFFF), Color(0xFFA8A08F)],
+                          )
+                        : const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFF566074), Color(0xFF090B0E)],
+                          ),
+                    borderWidth: 1.0,
+                    topHighlight: Colors.white.withValues(alpha: isDark ? 0.92 : 0.30),
+                    innerBevelColor: Colors.white.withValues(alpha: isDark ? 0.45 : 0.10),
+                    sheenColor: Colors.white.withValues(alpha: isDark ? 0.22 : 0.08),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Signature glowing slanted crimson LED indicator slash on light active keycap (1:1 velon-01-light-home-v3.png)
+                        if (!isDark)
+                          Positioned(
+                            left: 9,
+                            top: 7,
+                            child: CustomPaint(
+                              size: const Size(9, 9),
+                              painter: _CrimsonLedSlashPainter(),
+                            ),
+                          ),
+                        Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(activeIcon, size: 19.5, color: activeFg),
@@ -196,92 +239,9 @@ class EvaBottomChamferBar extends StatelessWidget {
                             ),
                           ],
                         ),
-                      )
-                    : isDark && edgeRight
-                        ? _SlantedDarkEdgeKeycap(
-                            mirrorRight: true,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(activeIcon, size: 19.5, color: activeFg),
-                                const SizedBox(height: 2),
-                                Text(
-                                  label,
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                    height: 1.0,
-                                    color: activeFg,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        : EvaChamferBox(
-                            tl: edgeLeft ? 13 : 9,
-                            bl: edgeLeft ? 13 : 9,
-                            tr: edgeRight ? 13 : 9,
-                            br: edgeRight ? 13 : 9,
-                            gradient: isDark
-                                ? const LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [Color(0xFFEDE8DC), Color(0xFFDCD5C5), Color(0xFFCDC5B3)],
-                                  )
-                                : const LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [Color(0xFF2C323E), Color(0xFF171B22), Color(0xFF0E1015)],
-                                  ),
-                            borderGradient: isDark
-                                ? const LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [Color(0xFFFFFFFF), Color(0xFFA8A08F)],
-                                  )
-                                : const LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [Color(0xFF566074), Color(0xFF090B0E)],
-                                  ),
-                            borderWidth: 1.0,
-                            topHighlight: Colors.white.withValues(alpha: isDark ? 0.92 : 0.30),
-                            innerBevelColor: Colors.white.withValues(alpha: isDark ? 0.45 : 0.10),
-                            sheenColor: Colors.white.withValues(alpha: isDark ? 0.22 : 0.08),
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                // Signature glowing slanted crimson LED indicator slash on light active keycap (1:1 velon-01-light-home-v3.png)
-                                if (!isDark)
-                                  Positioned(
-                                    left: 9,
-                                    top: 7,
-                                    child: CustomPaint(
-                                      size: const Size(9, 9),
-                                      painter: _CrimsonLedSlashPainter(),
-                                    ),
-                                  ),
-                                Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(activeIcon, size: 19.5, color: activeFg),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      label,
-                                      maxLines: 1,
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w800,
-                                        height: 1.0,
-                                        color: activeFg,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ))
+                      ],
+                    ),
+                  )
                 : Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -454,86 +414,4 @@ class _SharpPlusPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SharpPlusPainter old) => old.color != color;
-}
-
-/// Precision parallelogram cockpit active keycap matching velon-02-dark-cockpit-v5.png 1:1
-/// (both left and right edges angled cleanly so it fits flush into the chamfered gunmetal dock).
-class _SlantedDarkEdgeKeycap extends StatelessWidget {
-  const _SlantedDarkEdgeKeycap({required this.mirrorRight, required this.child});
-
-  final bool mirrorRight;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _SlantedKeycapPainter(mirrorRight: mirrorRight),
-      child: child,
-    );
-  }
-}
-
-class _SlantedKeycapPainter extends CustomPainter {
-  const _SlantedKeycapPainter({required this.mirrorRight});
-
-  final bool mirrorRight;
-
-  Path _buildPath(Size size) {
-    final w = size.width;
-    final h = size.height;
-    const slant = 12.0;
-    const c = 4.0;
-    if (!mirrorRight) {
-      // Left edge slanted matching dock left bevel (`/`), right edge parallel (`\`)
-      return Path()
-        ..moveTo(slant + c, 0)
-        ..lineTo(w - c, 0)
-        ..lineTo(w, c)
-        ..lineTo(w - slant * 0.72, h - c)
-        ..lineTo(w - slant * 0.72 - c, h)
-        ..lineTo(c, h)
-        ..lineTo(0, h - c)
-        ..lineTo(slant, c)
-        ..close();
-    } else {
-      return Path()
-        ..moveTo(c, 0)
-        ..lineTo(w - slant - c, 0)
-        ..lineTo(w - slant, c)
-        ..lineTo(w, h - c)
-        ..lineTo(w - c, h)
-        ..lineTo(slant * 0.72 + c, h)
-        ..lineTo(slant * 0.72, h - c)
-        ..lineTo(0, c)
-        ..close();
-    }
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = _buildPath(size);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFEDE8DC), Color(0xFFDCD5C5), Color(0xFFCBC3B0)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFFFFFFF), Color(0xFF9F9786)],
-        ).createShader(Offset.zero & size),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _SlantedKeycapPainter old) => old.mirrorRight != mirrorRight;
 }
