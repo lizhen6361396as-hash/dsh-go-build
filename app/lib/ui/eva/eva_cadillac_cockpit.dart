@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../state/eva_ui_state.dart';
 import '../common/pressable.dart';
 import 'eva_cadillac_painters.dart';
-import 'eva_console_widgets.dart';
+import 'eva_console_widgets.dart' hide EvaSlantedEnergyBar;
 import 'eva_tactical_kit.dart';
 import 'eva_theme.dart';
 import 'eva_visuals.dart';
