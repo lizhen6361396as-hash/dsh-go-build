@@ -240,7 +240,7 @@ class _ThinkingPillState extends State<ThinkingPill> {
       );
     }
 
-    final column = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -248,22 +248,6 @@ class _ThinkingPillState extends State<ThinkingPill> {
         // 一个槽:思考中是实时窗口,点开换成全文,一轮结束收起。
         ExpandReveal(open: open && !_windowHeld, child: _body ?? const SizedBox.shrink()),
       ],
-    );
-    if (!evaUiBuild) return column;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(
-        color: dark
-            ? const Color(0xFF0E131D).withValues(alpha: 0.72)
-            : const Color(0xFFFDFBF6).withValues(alpha: 0.84),
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(
-          color: dark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFF17191E).withValues(alpha: 0.10),
-          width: 0.8,
-        ),
-      ),
-      child: column,
     );
   }
 }

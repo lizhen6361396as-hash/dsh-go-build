@@ -59,6 +59,14 @@ class TurnFootnote extends StatelessWidget {
         fontWeight: evaUiBuild ? FontWeight.w600 : null,
         color: fg,
         height: 1.3,
+        shadows: evaUiBuild
+            ? [
+                Shadow(
+                  color: dark ? const Color(0xCC060910) : const Color(0xD8FFFFFF),
+                  blurRadius: dark ? 5 : 4,
+                ),
+              ]
+            : null,
       ),
     );
     final notes = this.notes;

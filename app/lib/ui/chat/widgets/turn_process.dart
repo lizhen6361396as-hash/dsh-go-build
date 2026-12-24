@@ -175,9 +175,9 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
 
     final dark = Theme.of(context).brightness == Brightness.dark;
     final completedIconColor = evaUiBuild
-        ? Theme.of(context).colorScheme.onSurface.withValues(alpha: dark ? 0.80 : 0.76)
+        ? (dark ? const Color(0xFFE0E7F4) : const Color(0xFF141820))
         : DshColors.of(context).textTertiary;
-    final rawHeader = StreamRowFrame(
+    final header = StreamRowFrame(
       onTap: _toggle,
       child: Row(
         children: [
@@ -208,22 +208,6 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
         ],
       ),
     );
-    final header = !evaUiBuild
-        ? rawHeader
-        : Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-            decoration: BoxDecoration(
-              color: dark
-                  ? const Color(0xFF0E131D).withValues(alpha: 0.68)
-                  : const Color(0xFFFDFBF6).withValues(alpha: 0.80),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: dark ? Colors.white.withValues(alpha: 0.11) : const Color(0xFF17191E).withValues(alpha: 0.09),
-                width: 0.8,
-              ),
-            ),
-            child: rawHeader,
-          );
 
     Widget body() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

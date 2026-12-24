@@ -180,8 +180,7 @@ class _ToolRowState extends State<ToolRow> {
     // callback through [_tapHeader].
     if (_header?.heading != heading) _header = _ToolHeader(heading: heading, onTap: _tapHeader);
     final inlineImages = widget.card == ToolCardPlacement.inline && v.hasInlineImagePreview;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final content = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -227,21 +226,6 @@ class _ToolRowState extends State<ToolRow> {
           ),
       ],
     );
-    if (!evaUiBuild) return content;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-      decoration: BoxDecoration(
-        color: dark
-            ? const Color(0xFF0E131D).withValues(alpha: 0.70)
-            : const Color(0xFFFDFBF6).withValues(alpha: 0.82),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: dark ? Colors.white.withValues(alpha: 0.11) : const Color(0xFF17191E).withValues(alpha: 0.09),
-          width: 0.8,
-        ),
-      ),
-      child: content,
-    );
   }
 }
 
@@ -274,10 +258,24 @@ class _ToolHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final dsh = DshColors.of(context);
     final (:name, :peer, :verb, :summary, :code, :blocked, :expanded, :opens, :trail) = heading;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final failed = trail.status == ToolStatus.failed && !blocked && (trail.phone?.fault ?? true);
-    final summaryColor = failed ? dsh.danger : dsh.textTertiary;
+    final summaryColor = failed
+        ? dsh.danger
+        : (evaUiBuild ? (dark ? const Color(0xFFE0E7F4) : const Color(0xFF141820)) : dsh.textTertiary);
+    final summaryShadows = evaUiBuild
+        ? [
+            Shadow(
+              color: dark ? const Color(0xCC060910) : const Color(0xD8FFFFFF),
+              blurRadius: dark ? 5 : 4,
+            ),
+          ]
+        : null;
     final summaryStyle = code
-        ? AppType.mono(size: 12.5, color: summaryColor, height: 1.3)
+        ? AppType.mono(size: 12.5, color: summaryColor, height: 1.3).copyWith(
+            fontWeight: evaUiBuild ? FontWeight.w500 : null,
+            shadows: summaryShadows,
+          )
         : StreamRow.detail(context)?.copyWith(color: summaryColor);
 
     return Semantics(
@@ -322,7 +320,14 @@ class _ToolHeader extends StatelessWidget {
                       child: _StatusTrail(key: ValueKey(trail.kind), trail: trail),
                     ),
             ),
-            if (opens) ...[const SizedBox(width: 4), Icon(AppIcons.disclosure, size: 16, color: dsh.textTertiary)],
+            if (opens) ...[
+              const SizedBox(width: 4),
+              Icon(
+                AppIcons.disclosure,
+                size: 16,
+                color: evaUiBuild ? (dark ? const Color(0xFFE0E7F4) : const Color(0xFF141820)) : dsh.textTertiary,
+              ),
+            ],
           ],
         ),
       ),

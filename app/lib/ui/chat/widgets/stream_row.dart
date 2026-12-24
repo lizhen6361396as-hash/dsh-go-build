@@ -33,29 +33,44 @@ abstract final class StreamRow {
   /// 点按高亮溢出到正文外的宽度。
   static const bleed = 8.0;
 
-  /// 行标签(动词、摘要):在壁纸场景下提升对比度，确保「思考」清晰可读。
+  /// 行标签(动词、摘要):纯高对比度文字直接落在壁纸上（浅色纯黑 + 柔白晕边，暗色亮白 + 柔暗晕边），不套厚重卡片框。
   static TextStyle? label(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
+    if (!evaUiBuild) {
+      return theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.3);
+    }
     return theme.textTheme.bodyMedium?.copyWith(
-      color: evaUiBuild
-          ? theme.colorScheme.onSurface.withValues(alpha: dark ? 0.94 : 0.92)
-          : theme.colorScheme.onSurfaceVariant,
-      fontWeight: evaUiBuild ? FontWeight.w600 : null,
+      color: dark ? const Color(0xFFF3F6FC) : const Color(0xFF0E1117),
+      fontWeight: FontWeight.w600,
       height: 1.3,
+      shadows: [
+        Shadow(
+          color: dark ? const Color(0xCC060910) : const Color(0xD8FFFFFF),
+          blurRadius: dark ? 5 : 4,
+        ),
+      ],
     );
   }
 
-  /// 行内细节(命令、路径、预览):壁纸下显著加深/提亮，杜绝浅灰发虚。
+  /// 行内细节(命令、路径、思考预览):浅色清晰深黑、暗色清晰银白，带微弱轮廓光晕确保壁纸上无框也一眼看清。
   static TextStyle? detail(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
+    if (!evaUiBuild) {
+      return theme.textTheme.bodySmall?.copyWith(fontSize: 13, color: DshColors.of(context).textTertiary, height: 1.3);
+    }
     return theme.textTheme.bodySmall?.copyWith(
       fontSize: 13,
-      color: evaUiBuild
-          ? theme.colorScheme.onSurface.withValues(alpha: dark ? 0.86 : 0.82)
-          : DshColors.of(context).textTertiary,
+      fontWeight: FontWeight.w500,
+      color: dark ? const Color(0xFFE0E7F4) : const Color(0xFF141820),
       height: 1.3,
+      shadows: [
+        Shadow(
+          color: dark ? const Color(0xCC060910) : const Color(0xD8FFFFFF),
+          blurRadius: dark ? 5 : 4,
+        ),
+      ],
     );
   }
 }
@@ -110,7 +125,7 @@ class StreamChevron extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final iconColor = evaUiBuild
-        ? theme.colorScheme.onSurface.withValues(alpha: dark ? 0.76 : 0.72)
+        ? (dark ? const Color(0xFFE0E7F4) : const Color(0xFF141820))
         : DshColors.of(context).textTertiary;
     return AnimatedRotation(
       turns: open ? 0.5 : 0,
@@ -131,9 +146,12 @@ class StreamThread extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.outlineVariant;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final color = evaUiBuild
+        ? (dark ? Colors.white.withValues(alpha: 0.34) : const Color(0xFF141820).withValues(alpha: 0.28))
+        : Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.8);
     return CustomPaint(
-      painter: _RailPainter(color.withValues(alpha: 0.8)),
+      painter: _RailPainter(color),
       child: Padding(
         padding: const EdgeInsets.only(left: StreamRow.indent),
         child: child,
@@ -174,7 +192,7 @@ class StreamDot extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final dotColor = evaUiBuild
-        ? theme.colorScheme.onSurface.withValues(alpha: dark ? 0.68 : 0.62)
+        ? (dark ? const Color(0xFFD0D9E8) : const Color(0xFF141820).withValues(alpha: 0.72))
         : DshColors.of(context).textTertiary;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
