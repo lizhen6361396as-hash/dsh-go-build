@@ -36,6 +36,7 @@ import '../common/expandable_toolbar.dart';
 import '../common/fluid_bits.dart';
 import '../common/smooth_size.dart';
 import '../common/status_dot.dart';
+import '../eva/eva_composer_hub.dart';
 import '../eva/eva_inbox_banner.dart';
 import '../eva/eva_liquid_glass.dart';
 import '../eva/eva_theme.dart';
@@ -942,7 +943,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
         aside: typing,
         child: ChatChrome(
           edges: _edges,
-          veiled: !empty,
+          veiled: evaUiBuild ? false : !empty,
           aside: typing,
           body: awaited
               ? _ConversationLoading(top: headerHeight, loading: view.loading)
@@ -1062,25 +1063,208 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                       ),
               ),
             ),
+            // Unified EVA Integrated Console Button (replaces 4 stacked strips above composer)
             SmoothSize(
               duration: AppMotion.of(context, AppMotion.standard),
               curve: AppMotion.std,
               alignment: Alignment.bottomLeft,
-              child: evaState != null &&
-                      evaState.isEva &&
-                      !typing &&
-                      (evaMood != null || !empty || sessionChanges.isNotEmpty || view.running)
+              child: evaUiBuild && evaState != null && evaState.isEva && evaTokens != null && !typing
                   ? Padding(
                       padding: const EdgeInsets.only(bottom: 6),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (evaMood != null) ...[
-                              EvaRunStatusChip(state: evaState, mood: evaMood),
-                              const SizedBox(width: 8),
-                            ],
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _input,
+                          builder: (ctx, val, _) {
+                            final hasText = val.text.trim().isNotEmpty;
+                            final isBypass = agentModeRisky(agentActiveModeOption(modes)?.id ?? '');
+                            return EvaComposerHubButton(
+                              tokens: evaTokens,
+                              running: view.running,
+                              contextFraction: fraction,
+                              hasAlert: sessionChanges.isNotEmpty || isBypass,
+                              statusLabel: view.running ? '推演中' : '控制台',
+                              trailing: view.running && hasText && (view.queuesWhileRunning || view.steersWhileRunning)
+                                  ? Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (view.queuesWhileRunning)
+                                          EvaActionPill(
+                                            icon: Icons.playlist_add_rounded,
+                                            label: '排队',
+                                            accent: evaTokens.semanticWarning,
+                                            onTap: () => unawaited(_send(SendMode.queue)),
+                                          ),
+                                        if (view.queuesWhileRunning && view.steersWhileRunning)
+                                          const SizedBox(width: 5),
+                                        if (view.steersWhileRunning)
+                                          EvaActionPill(
+                                            icon: Icons.bolt_rounded,
+                                            label: '纠偏',
+                                            accent: evaTokens.accentPrimary,
+                                            onTap: () => unawaited(_send(SendMode.steer)),
+                                          ),
+                                      ],
+                                    )
+                                  : null,
+                              onTap: () {
+                                unawaited(
+                                  showEvaComposerHubSheet(
+                                    context,
+                                    tokens: evaTokens,
+                                    bodyBuilder: (sheetCtx) => Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        EvaHubSection(
+                                          tokens: evaTokens,
+                                          title: '运行状态与上下文',
+                                          child: EvaHubStatusWrap(
+                                            evaState: evaState,
+                                            tokens: evaTokens,
+                                            mood: evaMood ?? EvaExpressionMood.idle,
+                                            contextFraction: fraction,
+                                            onOpenUsage: () {
+                                              Navigator.of(sheetCtx).pop();
+                                              unawaited(showAgentUsageSheet(context));
+                                            },
+                                            extra: [
+                                              if (sessionChanges.isNotEmpty)
+                                                EvaActionPill(
+                                                  icon: Icons.difference_outlined,
+                                                  label: '改动 ${sessionChanges.length} 文件 (+$diffAdded/-$diffRemoved)',
+                                                  accent: evaTokens.accentSecondary,
+                                                  onTap: () {
+                                                    Navigator.of(sheetCtx).pop();
+                                                    Feel.tick();
+                                                    unawaited(
+                                                      Navigator.of(context).push(ChangeDiffPage.route(sessionChanges)),
+                                                    );
+                                                  },
+                                                ),
+                                              if (canHandoff)
+                                                EvaActionPill(
+                                                  icon: Icons.swap_horiz_rounded,
+                                                  label: '换模型交接',
+                                                  accent: evaTokens.accentPrimary,
+                                                  onTap: () {
+                                                    Navigator.of(sheetCtx).pop();
+                                                    Feel.tick();
+                                                    unawaited(showAgentHandoffSheet(context));
+                                                  },
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (activity != null || view.running)
+                                          EvaHubSection(
+                                            tokens: evaTokens,
+                                            title: '实时思考与进度',
+                                            child: BackdropGroup(
+                                              child: AgentDocks(
+                                                view: view,
+                                                strip: ActivityStripRise(
+                                                  activity: activity,
+                                                  speedLevel: activity == null ||
+                                                          activity.waiting ||
+                                                          activity.kind == ActivityKind.stopping
+                                                      ? 0
+                                                      : 1,
+                                                  onTap: () {
+                                                    Navigator.of(sheetCtx).pop();
+                                                    _openProgress();
+                                                  },
+                                                  todoProgress: false,
+                                                  operatingSystem: ref.watch(operatingSystemProvider),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        EvaHubSection(
+                                          tokens: evaTokens,
+                                          title: '权限与快捷操作',
+                                          child: Wrap(
+                                            spacing: 8,
+                                            runSpacing: 8,
+                                            crossAxisAlignment: WrapCrossAlignment.center,
+                                            children: [
+                                              if (hasModeEntry) AgentModeCapsule(view: modes),
+                                              if (connected)
+                                                EvaActionPill(
+                                                  icon: Icons.play_arrow_rounded,
+                                                  label: '继续',
+                                                  accent: evaTokens.accentPrimary,
+                                                  onTap: () {
+                                                    Navigator.of(sheetCtx).pop();
+                                                    _input.text = '继续';
+                                                    unawaited(
+                                                      _send(view.running && view.queuesWhileRunning ? SendMode.queue : SendMode.now),
+                                                    );
+                                                  },
+                                                ),
+                                              if (view.running && view.queuesWhileRunning)
+                                                EvaActionPill(
+                                                  icon: Icons.playlist_add_rounded,
+                                                  label: '排队续发',
+                                                  accent: evaTokens.semanticWarning,
+                                                  onTap: () {
+                                                    Navigator.of(sheetCtx).pop();
+                                                    if (_input.text.trim().isNotEmpty) {
+                                                      unawaited(_send(SendMode.queue));
+                                                    } else {
+                                                      _focus.requestFocus();
+                                                    }
+                                                  },
+                                                ),
+                                              if (view.running && view.steersWhileRunning)
+                                                EvaActionPill(
+                                                  icon: Icons.bolt_rounded,
+                                                  label: '插话纠偏',
+                                                  accent: evaTokens.accentPrimary,
+                                                  onTap: () {
+                                                    Navigator.of(sheetCtx).pop();
+                                                    if (_input.text.trim().isNotEmpty) {
+                                                      unawaited(_send(SendMode.steer));
+                                                    } else {
+                                                      _focus.requestFocus();
+                                                    }
+                                                  },
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                    )
+                  : const SizedBox(width: double.infinity),
+            ),
+            if (!(evaUiBuild && evaState != null && evaState.isEva))
+              SmoothSize(
+                duration: AppMotion.of(context, AppMotion.standard),
+                curve: AppMotion.std,
+                alignment: Alignment.bottomLeft,
+                child: evaState != null &&
+                        evaState.isEva &&
+                        !typing &&
+                        (evaMood != null || !empty || sessionChanges.isNotEmpty || view.running)
+                    ? Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (evaMood != null) ...[
+                                EvaRunStatusChip(state: evaState, mood: evaMood),
+                                const SizedBox(width: 8),
+                              ],
                             if (fraction != null && evaTokens != null) ...[
                               EvaContextUsageRing(
                                 fraction: fraction,
@@ -1157,27 +1341,28 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                   : const SizedBox(width: double.infinity),
             ),
             // Always show the compact permission entry above the composer when idle
-            // (calm on default, highlighted with quick-reset on bypass).
-            SmoothSize(
-              duration: AppMotion.of(context, AppMotion.standard),
-              curve: AppMotion.std,
-              alignment: Alignment.bottomLeft,
-              child: activity == null && !typing && !awaited && hasModeEntry
-                  ? Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: PetPerch(
-                          kind: PerchKind.banner,
-                          child: AgentModeCapsule(view: modes),
+            // (hidden in EVA build where all strips fold into EvaComposerHubButton).
+            if (!(evaUiBuild && evaState != null && evaState.isEva))
+              SmoothSize(
+                duration: AppMotion.of(context, AppMotion.standard),
+                curve: AppMotion.std,
+                alignment: Alignment.bottomLeft,
+                child: activity == null && !typing && !awaited && hasModeEntry
+                    ? Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: PetPerch(
+                            kind: PerchKind.banner,
+                            child: AgentModeCapsule(view: modes),
+                          ),
                         ),
-                      ),
-                    )
-                  : const SizedBox(width: double.infinity),
-            ),
+                      )
+                    : const SizedBox(width: double.infinity),
+              ),
             // The messages waiting for the turn, then the bars as DSH's
             // deck: the todo list, the goal, tasks, compaction, limits and
-            // the run strip. They fold away while a phone on its side types.
+            // the run strip. Folded into EvaComposerHubButton in EVA build.
             DockAside(
               aside: typing,
               child: BackdropGroup(
@@ -1186,22 +1371,23 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     AgentQueuedSlot(view: view),
-                    AgentDocks(
-                      view: view,
-                      strip: ActivityStripRise(
-                        activity: activity,
-                        // As DSH's: the slowest beat while it waits on you, else an even one.
-                        speedLevel: activity == null || activity.waiting || activity.kind == ActivityKind.stopping
-                            ? 0
-                            : 1,
-                        onTap: _openProgress,
-                        // The todo bar shows it, unless it is folded behind the strip.
-                        todoProgress: ref.watch(dockFoldedProvider),
-                        operatingSystem: ref.watch(operatingSystemProvider),
+                    if (!(evaUiBuild && evaState != null && evaState.isEva))
+                      AgentDocks(
+                        view: view,
+                        strip: ActivityStripRise(
+                          activity: activity,
+                          // As DSH's: the slowest beat while it waits on you, else an even one.
+                          speedLevel: activity == null || activity.waiting || activity.kind == ActivityKind.stopping
+                              ? 0
+                              : 1,
+                          onTap: _openProgress,
+                          // The todo bar shows it, unless it is folded behind the strip.
+                          todoProgress: ref.watch(dockFoldedProvider),
+                          operatingSystem: ref.watch(operatingSystemProvider),
+                        ),
+                        // The mode stays a tap away beside the strip, as DSH's 「完全权限」 does.
+                        accessory: modeBesideStrip ? AgentModeStripChip(view: modes) : null,
                       ),
-                      // The mode stays a tap away beside the strip, as DSH's 「完全权限」 does.
-                      accessory: modeBesideStrip ? AgentModeStripChip(view: modes) : null,
-                    ),
                   ],
                 ),
               ),
@@ -1269,7 +1455,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                     child: AttachButton(
                       onPressed: connected ? _attach : null,
                       onExpand: view.opening ? null : () => _setDraftEditor(true),
-                      contextFraction: fraction,
+                      contextFraction: evaUiBuild ? null : fraction,
                     ),
                   ),
                   keyboardInset: MediaQuery.viewInsetsOf(context).bottom,

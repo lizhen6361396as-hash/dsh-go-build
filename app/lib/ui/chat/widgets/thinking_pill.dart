@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/cot_translation_state.dart';
+import '../../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../../state/sessions_state.dart';
 import '../../common/edge_fade.dart';
 import '../../common/expand_reveal.dart';
@@ -216,7 +217,12 @@ class _ThinkingPillState extends State<ThinkingPill> {
             )
           : _CollapsibleReasoningBody(
               onCollapse: collapse,
-              child: MarkdownBody(text: widget.reasoning.trim(), streaming: active, secondary: true, selectable: false),
+              child: MarkdownBody(
+                text: widget.reasoning.trim(),
+                streaming: active,
+                secondary: !evaUiBuild,
+                selectable: false,
+              ),
             );
     }
 
@@ -234,7 +240,7 @@ class _ThinkingPillState extends State<ThinkingPill> {
       );
     }
 
-    return Column(
+    final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -242,6 +248,22 @@ class _ThinkingPillState extends State<ThinkingPill> {
         // 一个槽:思考中是实时窗口,点开换成全文,一轮结束收起。
         ExpandReveal(open: open && !_windowHeld, child: _body ?? const SizedBox.shrink()),
       ],
+    );
+    if (!evaUiBuild) return column;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: dark
+            ? const Color(0xFF0E131D).withValues(alpha: 0.72)
+            : const Color(0xFFFDFBF6).withValues(alpha: 0.84),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(
+          color: dark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFF17191E).withValues(alpha: 0.10),
+          width: 0.8,
+        ),
+      ),
+      child: column,
     );
   }
 }
@@ -732,7 +754,7 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
       child: MarkdownBody(
         text: showing ? controller.text.trim() : widget.text,
         streaming: widget.active,
-        secondary: true,
+        secondary: !evaUiBuild,
         // 选择区由 _CollapsibleReasoningBody 套在收起手势的外面,单击才收得起来。
         selectable: false,
       ),

@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../chat_rows.dart';
@@ -172,7 +173,11 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
     final open = _open;
     final stripImages = open ? const <ToolImageRef>[] : collectToolImageRefs(_toolsInRows(rows));
 
-    final header = StreamRowFrame(
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final completedIconColor = evaUiBuild
+        ? Theme.of(context).colorScheme.onSurface.withValues(alpha: dark ? 0.80 : 0.76)
+        : DshColors.of(context).textTertiary;
+    final rawHeader = StreamRowFrame(
       onTap: _toggle,
       child: Row(
         children: [
@@ -185,7 +190,7 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
               onTap: _toggle,
               child: Row(
                 children: [
-                  StreamLead(child: Icon(AppIcons.completed, size: 18, color: DshColors.of(context).textTertiary)),
+                  StreamLead(child: Icon(AppIcons.completed, size: 18, color: completedIconColor)),
                   const SizedBox(width: StreamRow.gap),
                   Expanded(
                     child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: StreamRow.label(context)),
@@ -203,6 +208,22 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
         ],
       ),
     );
+    final header = !evaUiBuild
+        ? rawHeader
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+            decoration: BoxDecoration(
+              color: dark
+                  ? const Color(0xFF0E131D).withValues(alpha: 0.68)
+                  : const Color(0xFFFDFBF6).withValues(alpha: 0.80),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: dark ? Colors.white.withValues(alpha: 0.11) : const Color(0xFF17191E).withValues(alpha: 0.09),
+                width: 0.8,
+              ),
+            ),
+            child: rawHeader,
+          );
 
     Widget body() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

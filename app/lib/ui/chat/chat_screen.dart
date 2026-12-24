@@ -69,6 +69,7 @@ import '../common/brief_notice.dart';
 import '../common/expandable_toolbar.dart';
 import '../common/fluid_bits.dart';
 import '../common/ui_trace.dart';
+import '../eva/eva_composer_hub.dart';
 import '../eva/eva_inbox_banner.dart';
 import '../eva/eva_liquid_glass.dart';
 import '../eva/eva_memory_page.dart';
@@ -2215,7 +2216,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
               aside: typing,
               child: ChatChrome(
                 edges: _edges,
-                veiled: sessionId != null && !idleBlank,
+                veiled: evaUiBuild ? false : (sessionId != null && !idleBlank),
                 aside: typing,
                 body: sessionId == null || idleBlank
                     ? Padding(
@@ -2453,16 +2454,239 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                     duration: AppMotion.of(context, AppMotion.standard),
                     curve: AppMotion.std,
                     alignment: Alignment.bottomLeft,
-                    child:
-                        evaState != null &&
-                            evaState.isEva &&
-                            !typing &&
-                            (evaMood != null ||
-                                (sessionId != null && !idleBlank) ||
-                                showCompactChip ||
-                                evaMemCount > 0 ||
-                                sessionChanges.isNotEmpty ||
-                                (chat?.running == true && !readOnly))
+                    child: evaUiBuild && evaState != null && evaState.isEva && evaTokens != null && !typing
+                        ? Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: _input,
+                                builder: (ctx, val, _) {
+                                  final hasText = val.text.trim().isNotEmpty;
+                                  final risky = sessionId != null &&
+                                      ((chat?.autoApprove ?? false) ||
+                                          ref.watch(sessionModesProvider(sessionId).select((m) => m.risky)));
+                                  return EvaComposerHubButton(
+                                    tokens: evaTokens,
+                                    running: running,
+                                    contextFraction: contextFraction,
+                                    hasAlert: risky || showCompactChip || sessionChanges.isNotEmpty,
+                                    statusLabel: running ? '推演中' : '控制台',
+                                    trailing: running && !readOnly && hasText
+                                        ? Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              EvaActionPill(
+                                                icon: Icons.playlist_add_rounded,
+                                                label: '排队',
+                                                accent: evaTokens.semanticWarning,
+                                                onTap: () => unawaited(_send(mode: SendMode.queue)),
+                                              ),
+                                              const SizedBox(width: 5),
+                                              EvaActionPill(
+                                                icon: Icons.bolt_rounded,
+                                                label: '纠偏',
+                                                accent: evaTokens.accentPrimary,
+                                                onTap: () => unawaited(_send(mode: SendMode.steer)),
+                                              ),
+                                            ],
+                                          )
+                                        : null,
+                                    onTap: () {
+                                      unawaited(
+                                        showEvaComposerHubSheet(
+                                          context,
+                                          tokens: evaTokens,
+                                          bodyBuilder: (sheetCtx) {
+                                            final sheetScopeChild = Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                                              children: [
+                                                EvaHubSection(
+                                                  tokens: evaTokens,
+                                                  title: '运行状态与上下文',
+                                                  child: EvaHubStatusWrap(
+                                                    evaState: evaState,
+                                                    tokens: evaTokens,
+                                                    mood: evaMood ?? EvaExpressionMood.idle,
+                                                    contextFraction: contextFraction,
+                                                    onOpenUsage: sessionId == null
+                                                        ? null
+                                                        : () {
+                                                            Navigator.of(sheetCtx).pop();
+                                                            unawaited(
+                                                              showUsageSheet(
+                                                                context,
+                                                                sessionId: sessionId,
+                                                                model: chat?.model,
+                                                              ),
+                                                            );
+                                                          },
+                                                    extra: [
+                                                      if (showCompactChip)
+                                                        EvaActionPill(
+                                                          icon: Icons.compress_rounded,
+                                                          label: '一键压缩上下文',
+                                                          accent: evaTokens.semanticWarning,
+                                                          onTap: () {
+                                                            Navigator.of(sheetCtx).pop();
+                                                            unawaited(
+                                                              ref.read(evaCostRouterProvider.notifier).recordSavedCall(),
+                                                            );
+                                                            unawaited(
+                                                              ref.read(chatProvider(sessionId).notifier).runCommand('/compact'),
+                                                            );
+                                                          },
+                                                        ),
+                                                      if (sessionChanges.isNotEmpty)
+                                                        EvaActionPill(
+                                                          icon: Icons.difference_outlined,
+                                                          label: '改动 ${sessionChanges.length} 文件 (+$diffAdded/-$diffRemoved)',
+                                                          accent: evaTokens.accentSecondary,
+                                                          onTap: () {
+                                                            Navigator.of(sheetCtx).pop();
+                                                            Feel.tick();
+                                                            unawaited(
+                                                              Navigator.of(context).push(ChangeDiffPage.route(sessionChanges)),
+                                                            );
+                                                          },
+                                                        ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                if (sessionId != null)
+                                                  EvaHubSection(
+                                                    tokens: evaTokens,
+                                                    title: '实时活动与进度',
+                                                    child: BackdropGroup(
+                                                      child: DockStack(
+                                                        cards: [
+                                                          TimelineDockSlot(sessionId: sessionId),
+                                                          TodoDockSlot(sessionId: sessionId),
+                                                          GoalDockSlot(sessionId: sessionId),
+                                                          ActivityStripSlot(
+                                                            sessionId: sessionId,
+                                                            onTap: () {
+                                                              Navigator.of(sheetCtx).pop();
+                                                              _openRunningTrajectory(sessionId);
+                                                            },
+                                                            todoProgress: false,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                EvaHubSection(
+                                                  tokens: evaTokens,
+                                                  title: '权限与快捷操作',
+                                                  child: Wrap(
+                                                    spacing: 8,
+                                                    runSpacing: 8,
+                                                    children: [
+                                                      if (sessionId != null)
+                                                        EvaActionPill(
+                                                          icon: (chat?.autoApprove ?? false)
+                                                              ? Icons.verified_user_rounded
+                                                              : Icons.admin_panel_settings_outlined,
+                                                          label: (chat?.autoApprove ?? false) ? '完全权限（点击关闭）' : '完全权限 / 权限设置',
+                                                          accent: (chat?.autoApprove ?? false)
+                                                              ? evaTokens.semanticDanger
+                                                              : evaTokens.accentSecondary,
+                                                          onTap: () {
+                                                            Navigator.of(sheetCtx).pop();
+                                                            if (chat?.autoApprove ?? false) {
+                                                              ref.read(chatProvider(sessionId).notifier).setAutoApprove(false);
+                                                            } else {
+                                                              unawaited(showPermissionSheet(context, sessionId));
+                                                            }
+                                                          },
+                                                        ),
+                                                      if (!readOnly && connected)
+                                                        EvaActionPill(
+                                                          icon: Icons.play_arrow_rounded,
+                                                          label: '继续',
+                                                          accent: evaTokens.accentPrimary,
+                                                          onTap: () {
+                                                            Navigator.of(sheetCtx).pop();
+                                                            _input.text = '继续';
+                                                            unawaited(_send(mode: running ? SendMode.queue : SendMode.now));
+                                                          },
+                                                        ),
+                                                      if (running && !readOnly) ...[
+                                                        EvaActionPill(
+                                                          icon: Icons.playlist_add_rounded,
+                                                          label: '排队续发',
+                                                          accent: evaTokens.semanticWarning,
+                                                          onTap: () {
+                                                            Navigator.of(sheetCtx).pop();
+                                                            if (_input.text.trim().isNotEmpty) {
+                                                              unawaited(_send(mode: SendMode.queue));
+                                                            } else {
+                                                              _focus.requestFocus();
+                                                            }
+                                                          },
+                                                        ),
+                                                        EvaActionPill(
+                                                          icon: Icons.bolt_rounded,
+                                                          label: '插话纠偏',
+                                                          accent: evaTokens.accentPrimary,
+                                                          onTap: () {
+                                                            Navigator.of(sheetCtx).pop();
+                                                            if (_input.text.trim().isNotEmpty) {
+                                                              unawaited(_send(mode: SendMode.steer));
+                                                            } else {
+                                                              _focus.requestFocus();
+                                                            }
+                                                          },
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                ),
+                                                if (!readOnly)
+                                                  EvaHubSection(
+                                                    tokens: evaTokens,
+                                                    title: '模式与插件面板',
+                                                    child: Column(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                                      children: [
+                                                        ComposerStripSlot(sessionId: sessionId, visible: true),
+                                                        const SizedBox(height: 6),
+                                                        NativeComposerBar(
+                                                          sessionId: sessionId,
+                                                          visible: true,
+                                                          leading: composerPills,
+                                                          strip: false,
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                              ],
+                                            );
+                                            return NativeComposerScope(
+                                              host: _nativeHost,
+                                              ref: ref,
+                                              child: sheetScopeChild,
+                                            );
+                                          },
+                                        ),
+                                      );
+                                    },
+                                  );
+                                },
+                              ),
+                            ),
+                          )
+                        : evaState != null &&
+                              evaState.isEva &&
+                              !typing &&
+                              (evaMood != null ||
+                                  (sessionId != null && !idleBlank) ||
+                                  showCompactChip ||
+                                  evaMemCount > 0 ||
+                                  sessionChanges.isNotEmpty ||
+                                  (chat?.running == true && !readOnly))
                         ? Padding(
                             padding: const EdgeInsets.only(bottom: 6),
                             child: SingleChildScrollView(
@@ -2604,65 +2828,67 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                         ? PhoneSkillBanner(sessionId: sessionId, padding: const EdgeInsets.only(bottom: 8))
                         : const SizedBox(width: double.infinity),
                   ),
-                  SmoothSize(
-                    duration: AppMotion.of(context, AppMotion.standard),
-                    curve: AppMotion.std,
-                    alignment: Alignment.bottomLeft,
-                    child: switch (pillsInCapsules ? null : composerPills) {
-                      final pill? => Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: PetPerch(kind: PerchKind.banner, child: pill),
+                  if (!(evaUiBuild && evaState != null && evaState.isEva)) ...[
+                    SmoothSize(
+                      duration: AppMotion.of(context, AppMotion.standard),
+                      curve: AppMotion.std,
+                      alignment: Alignment.bottomLeft,
+                      child: switch (pillsInCapsules ? null : composerPills) {
+                        final pill? => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: PetPerch(kind: PerchKind.banner, child: pill),
+                          ),
                         ),
-                      ),
-                      null => const SizedBox(width: double.infinity),
-                    },
-                  ),
-                  // The status bars as one deck: the todo and
-                  // goal bars (official input dock), the
-                  // activity strip, a plugin's status line;
-                  // each zero high when empty. Folded, they take
-                  // one row (dock_stack.dart). They fold away
-                  // while a phone on its side types.
-                  DockAside(
-                    aside: typing,
-                    child: BackdropGroup(
-                      child: DockStack(
-                        cards: [
-                          if (sessionId != null) ...[
-                            TimelineDockSlot(sessionId: sessionId),
-                            TodoDockSlot(sessionId: sessionId),
-                            GoalDockSlot(sessionId: sessionId),
-                            ActivityStripSlot(
-                              sessionId: sessionId,
-                              onTap: () => _openRunningTrajectory(sessionId),
-                              // The todo bar shows it, unless it is folded behind the strip.
-                              todoProgress: ref.watch(dockFoldedProvider),
-                            ),
-                          ],
-                          // It gives the activity strip its place while a reply generates.
-                          if (!readOnly) ComposerStripSlot(sessionId: sessionId, visible: !running),
-                        ],
-                        accessory: pillsBesideStrip
-                            ? _stripRisk(sessionId, autoApprove: chat?.autoApprove ?? false)
-                            : null,
-                      ),
+                        null => const SizedBox(width: double.infinity),
+                      },
                     ),
-                  ),
-                  // The capsules (ui.json's and plugins'), led
-                  // by the chat's pills; they step aside while a
-                  // reply generates; nothing at all without any.
-                  if (!readOnly)
+                    // The status bars as one deck: the todo and
+                    // goal bars (official input dock), the
+                    // activity strip, a plugin's status line;
+                    // each zero high when empty. Folded, they take
+                    // one row (dock_stack.dart). They fold away
+                    // while a phone on its side types.
                     DockAside(
                       aside: typing,
-                      child: NativeComposerBar(
-                        sessionId: sessionId,
-                        visible: !running,
-                        leading: pillsInCapsules ? composerPills : null,
-                        strip: false,
+                      child: BackdropGroup(
+                        child: DockStack(
+                          cards: [
+                            if (sessionId != null) ...[
+                              TimelineDockSlot(sessionId: sessionId),
+                              TodoDockSlot(sessionId: sessionId),
+                              GoalDockSlot(sessionId: sessionId),
+                              ActivityStripSlot(
+                                sessionId: sessionId,
+                                onTap: () => _openRunningTrajectory(sessionId),
+                                // The todo bar shows it, unless it is folded behind the strip.
+                                todoProgress: ref.watch(dockFoldedProvider),
+                              ),
+                            ],
+                            // It gives the activity strip its place while a reply generates.
+                            if (!readOnly) ComposerStripSlot(sessionId: sessionId, visible: !running),
+                          ],
+                          accessory: pillsBesideStrip
+                              ? _stripRisk(sessionId, autoApprove: chat?.autoApprove ?? false)
+                              : null,
+                        ),
                       ),
                     ),
+                    // The capsules (ui.json's and plugins'), led
+                    // by the chat's pills; they step aside while a
+                    // reply generates; nothing at all without any.
+                    if (!readOnly)
+                      DockAside(
+                        aside: typing,
+                        child: NativeComposerBar(
+                          sessionId: sessionId,
+                          visible: !running,
+                          leading: pillsInCapsules ? composerPills : null,
+                          strip: false,
+                        ),
+                      ),
+                  ],
                   if (_preparedPhoneSkill case final prepared?)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -2771,7 +2997,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                             child: AttachButton(
                               onPressed: connected ? _attach : null,
                               onExpand: _creating == null && _syncWait == null ? () => _setDraftEditor(true) : null,
-                              contextFraction: contextFraction,
+                              contextFraction: evaUiBuild ? null : contextFraction,
                             ),
                           ),
                           keyboardInset: MediaQuery.viewInsetsOf(context).bottom,

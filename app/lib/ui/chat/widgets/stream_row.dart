@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../common/bleed.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
@@ -32,15 +33,31 @@ abstract final class StreamRow {
   /// 点按高亮溢出到正文外的宽度。
   static const bleed = 8.0;
 
-  /// 行标签(动词、摘要):次级色 14 号 —— 过程比回答安静一档。
-  static TextStyle? label(BuildContext context) =>
-      Theme.of(context).textTheme.bodyMedium
-          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.3);
+  /// 行标签(动词、摘要):在壁纸场景下提升对比度，确保「思考」清晰可读。
+  static TextStyle? label(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return theme.textTheme.bodyMedium?.copyWith(
+      color: evaUiBuild
+          ? theme.colorScheme.onSurface.withValues(alpha: dark ? 0.94 : 0.92)
+          : theme.colorScheme.onSurfaceVariant,
+      fontWeight: evaUiBuild ? FontWeight.w600 : null,
+      height: 1.3,
+    );
+  }
 
-  /// 行内细节(命令、路径、预览):三级色 13 号。
-  static TextStyle? detail(BuildContext context) =>
-      Theme.of(context).textTheme.bodySmall
-          ?.copyWith(fontSize: 13, color: DshColors.of(context).textTertiary, height: 1.3);
+  /// 行内细节(命令、路径、预览):壁纸下显著加深/提亮，杜绝浅灰发虚。
+  static TextStyle? detail(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return theme.textTheme.bodySmall?.copyWith(
+      fontSize: 13,
+      color: evaUiBuild
+          ? theme.colorScheme.onSurface.withValues(alpha: dark ? 0.86 : 0.82)
+          : DshColors.of(context).textTertiary,
+      height: 1.3,
+    );
+  }
 }
 
 /// 一行过程行的外壳:最小 32 高、上下 4、点按高亮向两侧溢出 8。
@@ -89,12 +106,19 @@ class StreamChevron extends StatelessWidget {
   final bool open;
 
   @override
-  Widget build(BuildContext context) => AnimatedRotation(
-    turns: open ? 0.5 : 0,
-    duration: AppMotion.of(context, AppMotion.collapse),
-    curve: AppMotion.collapseCurve,
-    child: Icon(AppIcons.expand, size: 16, color: DshColors.of(context).textTertiary),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final iconColor = evaUiBuild
+        ? theme.colorScheme.onSurface.withValues(alpha: dark ? 0.76 : 0.72)
+        : DshColors.of(context).textTertiary;
+    return AnimatedRotation(
+      turns: open ? 0.5 : 0,
+      duration: AppMotion.of(context, AppMotion.collapse),
+      curve: AppMotion.collapseCurve,
+      child: Icon(AppIcons.expand, size: 16, color: iconColor),
+    );
+  }
 }
 
 /// 展开内容:左边一道 1px 细线在图形列中线上(x = 12),内容从文字列起。
@@ -146,13 +170,20 @@ class StreamDot extends StatelessWidget {
   const StreamDot({super.key});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 6),
-    child: SizedBox.square(
-      dimension: 3,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: DshColors.of(context).textTertiary, shape: BoxShape.circle),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final dotColor = evaUiBuild
+        ? theme.colorScheme.onSurface.withValues(alpha: dark ? 0.68 : 0.62)
+        : DshColors.of(context).textTertiary;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: SizedBox.square(
+        dimension: 3,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
