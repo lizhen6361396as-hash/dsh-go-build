@@ -26,6 +26,7 @@ import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/agent_backend_state.dart';
 import '../../../state/agent_settings_state.dart';
+import '../../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../common/app_sheet.dart';
 import '../../common/fluid_bits.dart';
 import '../../common/list_page_row.dart';
@@ -141,7 +142,7 @@ class _AgentModeCapsuleState extends ConsumerState<AgentModeCapsule> {
         : calm
         ? (AppIcons.permissions, dsh.textTertiary, scheme.onSurfaceVariant, dsh.textTertiary)
         : (AppIcons.permissions, scheme.onSurfaceVariant, scheme.onSurface, dsh.textTertiary);
-    void open() => unawaited(showAgentModeSheet(context));
+    void open() => unawaited(showAgentModeSheet(context, source: 'capsule'));
 
     final Widget capsule;
     if (risky) {
@@ -286,7 +287,7 @@ class AgentModeStripChip extends StatelessWidget {
     final option = agentActiveModeOption(view);
     if (option == null) return const SizedBox.shrink();
     final l10n = context.l10n;
-    void open() => unawaited(showAgentModeSheet(context));
+    void open() => unawaited(showAgentModeSheet(context, source: 'strip_chip'));
     if (agentModeIsBypass(option.id)) {
       return StripRiskChip(
         icon: AppIcons.permissionRisky,
@@ -319,11 +320,42 @@ class AgentModeStripChip extends StatelessWidget {
   }
 }
 
-Future<void> showAgentModeSheet(BuildContext context) =>
-    showAppSheet<void>(context, isScrollControlled: true, builder: (_) => const _ModeSheet());
+AppLifecycleListener? _resumeWatcher;
+DateTime? _lastAppResumedAt;
+bool _agentModeSheetOpen = false;
+
+/// Starts tracking app foreground resumes so accidental resume-triggered
+/// permission-mode sheet openings can be suppressed in EVA Agent.
+void ensureAgentModeResumeWatcher() {
+  if (!evaUiBuild || _resumeWatcher != null) return;
+  _resumeWatcher = AppLifecycleListener(
+    onResume: () => _lastAppResumedAt = DateTime.now(),
+    onShow: () => _lastAppResumedAt = DateTime.now(),
+  );
+}
+
+Future<void> showAgentModeSheet(BuildContext context, {String source = 'unknown'}) async {
+  ensureAgentModeResumeWatcher();
+  if (_agentModeSheetOpen) return;
+  if (evaUiBuild) {
+    final resumed = _lastAppResumedAt;
+    if (resumed != null && DateTime.now().difference(resumed) < const Duration(milliseconds: 2200)) {
+      debugPrint('[eva-guard] suppressed agent mode sheet within resume cooldown (source=$source)');
+      return;
+    }
+  }
+  _agentModeSheetOpen = true;
+  try {
+    await showAppSheet<void>(context, isScrollControlled: true, builder: (_) => _ModeSheet(source: source));
+  } finally {
+    _agentModeSheetOpen = false;
+  }
+}
 
 class _ModeSheet extends ConsumerStatefulWidget {
-  const _ModeSheet();
+  const _ModeSheet({this.source = 'unknown'});
+
+  final String source;
 
   @override
   ConsumerState<_ModeSheet> createState() => _ModeSheetState();
@@ -491,6 +523,18 @@ class _ModeSheetState extends ConsumerState<_ModeSheet> {
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary),
             ),
+            if (evaUiBuild)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '入口：${widget.source}',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 10.5,
+                    color: dsh.textTertiary.withValues(alpha: 0.72),
+                  ),
+                ),
+              ),
             if (canDefault)
               Center(
                 child: TextButton(

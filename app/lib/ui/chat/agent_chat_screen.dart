@@ -167,6 +167,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
   @override
   void initState() {
     super.initState();
+    ensureAgentModeResumeWatcher();
     WidgetsBinding.instance.addObserver(this);
     _toasts = ref.read(agentChatProvider.notifier).toasts.listen((text) {
       if (mounted) showBriefNotice(context, text);
@@ -636,7 +637,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
       case AgentSlashAction.model:
         unawaited(showAgentModelSheet(context));
       case AgentSlashAction.mode:
-        unawaited(showAgentModeSheet(context));
+        unawaited(showAgentModeSheet(context, source: 'slash_cmd'));
       case AgentSlashAction.usage:
         unawaited(showAgentUsageSheet(context));
       case AgentSlashAction.goal:

@@ -26,6 +26,7 @@ import '../../../desktop/platform.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/agent_backend_state.dart';
 import '../../../state/agent_settings_state.dart';
+import '../../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../../state/session_search.dart' show folderLabel;
 import '../../../state/settings_state.dart';
 import '../../../state/workspaces_state.dart' show selectedWorkspaceProvider, workspaceTitle;
@@ -156,7 +157,7 @@ class AgentEmptyState extends ConsumerWidget {
             onTap: () => showAgentEngineSheet(context),
           ),
         ),
-        if (modes.isNotEmpty)
+        if (modes.isNotEmpty && !evaUiBuild)
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 190),
             child: SetupItem(
@@ -164,7 +165,7 @@ class AgentEmptyState extends ConsumerWidget {
               label: mode,
               semanticsLabel: l10n.agentControlModeSemantics(mode),
               onTapHint: l10n.viewNewChatChange,
-              onTap: () => showAgentModeSheet(context),
+              onTap: () => showAgentModeSheet(context, source: 'empty_state'),
             ),
           ),
         ConstrainedBox(

@@ -713,7 +713,9 @@ class _Basics extends ConsumerWidget {
                 icon: agentModeIsBypass(modeId) ? AppIcons.permissionRisky : AppIcons.permissions,
                 title: l10n.agentControlMode,
                 value: mode ?? l10n.commonDefault,
-                onTap: modeOptions.isNotEmpty ? sheet(showAgentModeSheet) : null,
+                onTap: modeOptions.isNotEmpty
+                    ? sheet((ctx) => showAgentModeSheet(ctx, source: 'detail_panel'))
+                    : null,
               ),
             if (limit != null)
               setting(
