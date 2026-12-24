@@ -63,8 +63,8 @@ class EvaBottomChamferBar extends StatelessWidget {
                   ),
                   Padding(
                     padding: EdgeInsets.symmetric(
-                      horizontal: isDark ? 9.0 : 6.0,
-                      vertical: isDark ? 5.5 : 5.0,
+                      horizontal: isDark ? 10.5 : 7.0,
+                      vertical: isDark ? 6.0 : 5.5,
                     ),
                     child: Row(
                       children: [
