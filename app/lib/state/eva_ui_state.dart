@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../eva/eva_pack.dart';
+import 'app_notes.dart' show appNote;
 
 export '../eva/eva_pack.dart'
     show EvaCharacter, EvaExpressionMood, EvaPackImportResult, EvaPackManifest, EvaPackRepository, InstalledEvaPack;
@@ -26,6 +27,36 @@ enum EvaBgPreset { gallery, silhouette, classic, beach }
 /// Top-level shell destinations (strictly 2 visible tabs: `01 对话` & `02 指挥部`;
 /// `capabilities` kept in enum only for backward compatibility with legacy callsites).
 enum EvaShellTab { chat, hive, capabilities }
+
+/// Optional reply-tone persona injected via invisible `<dsh-note>` on outgoing chat turns.
+enum EvaReplyPersona {
+  off('关闭', null, '默认中性回复，不加角色语气'),
+  asuka('明日香 · 傲娇', '明日香', '自信张扬、嘴硬心软，偶尔带“哼/笨蛋”口癖'),
+  rei('绫波丽 · 三无', '绫波丽', '清冷简短、平静克制、少情绪起伏的直白语气');
+
+  const EvaReplyPersona(this.label, this.shortTag, this.description);
+
+  final String label;
+  final String? shortTag;
+  final String description;
+}
+
+/// Prepends an invisible `<dsh-note>` persona directive to outgoing user messages when
+/// an EVA reply persona is active. Slash commands and already-annotated texts are untouched.
+String applyEvaPersonaNote(String text, EvaReplyPersona persona) {
+  if (persona == EvaReplyPersona.off) return text;
+  final trimmed = text.trim();
+  if (trimmed.isEmpty || trimmed.startsWith('/') || text.contains('<dsh-note>')) return text;
+  final directive = switch (persona) {
+    EvaReplyPersona.off => null,
+    EvaReplyPersona.asuka =>
+      '回复语气人设：请全程以《新世纪福音战士》惣流·明日香·兰格雷的傲娇语气回复用户——自信张扬、嘴硬心软，偶尔带一点“哼”“笨蛋”之类的傲娇口癖与情绪，但回答内容、事实、代码、命令与技术结论必须依然准确专业可靠。',
+    EvaReplyPersona.rei =>
+      '回复语气人设：请全程以《新世纪福音战士》绫波丽的三无（无口、无心、无表情）语气回复用户——清冷简短、平静克制、少情绪起伏、句式干净直白，但不得省略关键信息，回答内容、事实、代码、命令与技术结论必须依然准确专业可靠。',
+  };
+  if (directive == null) return text;
+  return '${appNote(directive)}\n$text';
+}
 
 class EvaUiState {
   const EvaUiState({
@@ -53,6 +84,7 @@ class EvaUiState {
     this.installedPacks = const [],
     this.clockSkin = 'eoe',
     this.gaugeMetric = 'power',
+    this.replyPersona = EvaReplyPersona.off,
     this.loaded = false,
   });
 
@@ -113,6 +145,7 @@ class EvaUiState {
   final List<InstalledEvaPack> installedPacks;
   final String clockSkin; // 'eoe' | 'roe'
   final String gaugeMetric; // 'power' | 'hive' | 'health'
+  final EvaReplyPersona replyPersona;
   final bool loaded;
 
   bool get isEva => evaUiBuild && mode == EvaUiMode.eva;
@@ -168,6 +201,7 @@ class EvaUiState {
     List<InstalledEvaPack>? installedPacks,
     String? clockSkin,
     String? gaugeMetric,
+    EvaReplyPersona? replyPersona,
     bool? loaded,
   }) => EvaUiState(
     mode: mode ?? this.mode,
@@ -194,6 +228,7 @@ class EvaUiState {
     installedPacks: installedPacks ?? this.installedPacks,
     clockSkin: clockSkin ?? this.clockSkin,
     gaugeMetric: gaugeMetric ?? this.gaugeMetric,
+    replyPersona: replyPersona ?? this.replyPersona,
     loaded: loaded ?? this.loaded,
   );
 }
@@ -220,6 +255,7 @@ class EvaUiController extends Notifier<EvaUiState> {
   static const _activePackKey = 'eva_ui.active_pack_id';
   static const _clockSkinKey = 'eva_ui.clock_skin';
   static const _gaugeMetricKey = 'eva_ui.gauge_metric';
+  static const _replyPersonaKey = 'eva_ui.reply_persona';
 
   late Future<void> _loaded;
 
@@ -254,6 +290,8 @@ class EvaUiController extends Notifier<EvaUiState> {
       final savedClockSkin = prefs.getString(_clockSkinKey) == 'roe' ? 'roe' : 'eoe';
       final rawMetric = prefs.getString(_gaugeMetricKey);
       final savedGaugeMetric = (rawMetric == 'hive' || rawMetric == 'health') ? rawMetric! : 'power';
+      final savedPersona =
+          EvaReplyPersona.values.asNameMap()[prefs.getString(_replyPersonaKey)] ?? EvaReplyPersona.off;
       state = EvaUiState(
         mode: mode,
         character: character,
@@ -279,6 +317,7 @@ class EvaUiController extends Notifier<EvaUiState> {
         installedPacks: packs,
         clockSkin: savedClockSkin,
         gaugeMetric: savedGaugeMetric,
+        replyPersona: savedPersona,
         loaded: true,
       );
     } catch (_) {
@@ -304,6 +343,11 @@ class EvaUiController extends Notifier<EvaUiState> {
   Future<void> setMode(EvaUiMode mode) => _set(
     (s) => s.copyWith(mode: mode),
     (p) => p.setString(_modeKey, mode.name),
+  );
+
+  Future<void> setReplyPersona(EvaReplyPersona persona) => _set(
+    (s) => s.copyWith(replyPersona: persona),
+    (p) => p.setString(_replyPersonaKey, persona.name),
   );
 
   Future<void> setBgPreset(EvaBgPreset preset) => _set(

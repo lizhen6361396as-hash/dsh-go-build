@@ -182,7 +182,30 @@ class _EvaCommandDrawerState extends ConsumerState<EvaCommandDrawer> {
           ),
           const SizedBox(height: 12),
 
-          // 3) UI Layout Mode: Full NERV Home vs Compact Wallpaper-Free Direct List
+          // 3) Reply Persona Switcher (关闭 / 明日香·傲娇 / 绫波丽·三无)
+          _SectionTitle(label: '对话回复人设（实时生效）', tokens: tokens),
+          const SizedBox(height: 8),
+          SegmentedButton<EvaReplyPersona>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: EvaReplyPersona.off, label: Text('关闭')),
+              ButtonSegment(value: EvaReplyPersona.asuka, label: Text('明日香')),
+              ButtonSegment(value: EvaReplyPersona.rei, label: Text('绫波丽')),
+            ],
+            selected: {eva.replyPersona},
+            onSelectionChanged: (s) {
+              Feel.tick();
+              unawaited(ctrl.setReplyPersona(s.first));
+            },
+          ),
+          const SizedBox(height: 4),
+          Text(
+            eva.replyPersona.description,
+            style: TextStyle(fontSize: 11, color: tokens.textSecondary),
+          ),
+          const SizedBox(height: 12),
+
+          // 4) UI Layout Mode: Full NERV Home vs Compact Wallpaper-Free Direct List
           _SectionTitle(label: '界面形态', tokens: tokens),
           const SizedBox(height: 8),
           SegmentedButton<EvaUiMode>(

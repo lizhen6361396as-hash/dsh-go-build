@@ -2472,6 +2472,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                     contextFraction: contextFraction,
                                     hasAlert: risky || showCompactChip || sessionChanges.isNotEmpty,
                                     statusLabel: running ? '推演中' : '控制台',
+                                    personaTag: evaState.replyPersona.shortTag,
                                     trailing: running && !readOnly && hasText
                                         ? Row(
                                             mainAxisSize: MainAxisSize.min,

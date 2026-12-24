@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../../state/app_notes.dart' show withoutAppNotes;
 import '../../../state/composer_quote.dart' show splitQuote;
 import '../../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../common/expand_reveal.dart';
@@ -74,8 +75,11 @@ class UserBubble extends StatelessWidget {
   /// The line under the bubble that a tap opens (when it was sent).
   final Widget? stamp;
 
-  /// What the bubble shows: a generation request without its header.
-  String get _shown => GenerateHeader.parse(text)?.description ?? text;
+  /// What the bubble shows: a generation request without its header, and without internal `<dsh-note>` directives.
+  String get _shown {
+    final clean = withoutAppNotes(text);
+    return GenerateHeader.parse(clean)?.description ?? clean;
+  }
 
   Future<void> _menu(BuildContext context) async {
     final onEdit = this.onEdit;

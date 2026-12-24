@@ -664,17 +664,35 @@ object LiveActivity {
         if (!content.ending) handler.postDelayed(repost, REFRESH_MS)
     }
 
+    private var evaLivePilot = "明日香"
+    private var evaLiveLine: String? = null
+
+    private fun evaPilotText(ctx: Context, text: String): String {
+        if (!ctx.packageName.endsWith(".eva") || !text.contains("DSH")) return text
+        return text
+            .replace("DSH 正在", "${evaLivePilot}正在")
+            .replace("DSH正在", "${evaLivePilot}正在")
+            .replace("DSH ", "$evaLivePilot ")
+    }
+
     private fun phoneContent(ctx: Context): LiveContent? {
         val task = PhoneControl.peek()?.liveTask() ?: return null
         if (task.id != phoneTask) {
             phoneTask = task.id
             phoneSince = System.currentTimeMillis()
+            evaLivePilot = if (kotlin.random.Random.nextBoolean()) "明日香" else "绫波丽"
+            evaLiveLine = null
         }
-        val title = AppStrings.get(ctx, R.string.phone_running)
-        // 「微信 · 点「发送」」: the line without its 「DSH 正在操作 · 」, after the app.
-        val line = task.line?.let {
+        val rawLine = task.line?.let {
             StatusLines(AppStrings.get(ctx, R.string.phone_waived_status), AppStrings.get(ctx, R.string.phone_acting)).parse(it).text
         }
+        if (rawLine != null && rawLine != evaLiveLine && rawLine.contains("DSH")) {
+            evaLiveLine = rawLine
+            evaLivePilot = if (kotlin.random.Random.nextBoolean()) "明日香" else "绫波丽"
+        }
+        val title = evaPilotText(ctx, AppStrings.get(ctx, R.string.phone_running))
+        // 「微信 · 点「发送」」: the line without its 「DSH 正在操作 · 」, after the app.
+        val line = rawLine?.let { evaPilotText(ctx, it) }
         val chip = AppStrings.get(ctx, if (task.paused) R.string.live_chip_paused else R.string.live_chip_phone)
         return LiveContent(
             kind = LiveContent.Kind.PHONE,

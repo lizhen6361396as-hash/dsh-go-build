@@ -15,6 +15,7 @@ import '../usage/usage_stats.dart';
 import 'attachments.dart';
 import 'chat_error_text.dart';
 import 'connection_state.dart';
+import 'eva_ui_state.dart' show applyEvaPersonaNote, evaUiBuild, evaUiProvider;
 import 'hosts_state.dart';
 import 'models_state.dart';
 import 'notify_state.dart' show appForegroundProvider, callChatProvider, chatAlertsProvider;
@@ -1545,9 +1546,12 @@ class ChatController extends Notifier<ChatState> {
         }
       }
       if (settledAttachmentRetry()) return true;
+      final wireBody = evaUiBuild && !verbatim
+          ? applyEvaPersonaNote(body, ref.read(evaUiProvider).replyPersona)
+          : body;
       final notice = await _deliver(
         operation,
-        body,
+        wireBody,
         attachments,
         receipts,
         requestId: requestId,

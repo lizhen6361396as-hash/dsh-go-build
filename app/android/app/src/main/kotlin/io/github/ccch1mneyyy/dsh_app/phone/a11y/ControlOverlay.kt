@@ -128,6 +128,23 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
 
     /** Last guarded-button verdict, for the debug probe. */
     @Volatile var lastGuardVerdict: String? = null
+
+    /** Randomly alternates between 明日香 and 绫波丽 for EVA Agent phone-control status pills. */
+    private var evaPilot = "明日香"
+    private var evaPilotRaw: String? = null
+
+    private fun evaPilotText(text: String): String {
+        if (!service.packageName.endsWith(".eva")) return text
+        if (!text.contains("DSH")) return text
+        if (text != evaPilotRaw) {
+            evaPilotRaw = text
+            evaPilot = if (kotlin.random.Random.nextBoolean()) "明日香" else "绫波丽"
+        }
+        return text
+            .replace("DSH 正在", "${evaPilot}正在")
+            .replace("DSH正在", "${evaPilot}正在")
+            .replace("DSH ", "$evaPilot ")
+    }
         private set
 
     // ---- main-thread state ----
@@ -330,7 +347,8 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
                 steps.clear()
                 removePill(animated = true, preservePrompts = true)
             } else {
-                val l = StatusLines(AppStrings.get(service, R.string.phone_waived_status), AppStrings.get(service, R.string.phone_acting)).parse(text)
+                val parsed = StatusLines(AppStrings.get(service, R.string.phone_waived_status), AppStrings.get(service, R.string.phone_acting)).parse(text)
+                val l = parsed.copy(text = evaPilotText(parsed.text))
                 line = l
                 steps.add(l)
                 showPill()
@@ -809,7 +827,7 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
         if (live != null && live.id != timedTask) { timedTask = live.id; taskStartedAt = now() }
         val stepsDone = steps.count
         val sub = listOfNotNull(app, if (stepsDone > 0) s(R.string.overlay_step, stepsDone) else null).joinToString(sep)
-            .ifEmpty { s(R.string.overlay_dsh_working) }
+            .ifEmpty { evaPilotText(s(R.string.overlay_dsh_working)) }
         val icon = app?.let(::iconFor)
         val state = CapsuleState(
             line = text,

@@ -11,6 +11,7 @@ import '../../runtime/runtime_state.dart' show localRuntimeProvider;
 import '../../state/agent_archive_state.dart';
 import '../../state/agent_backend_state.dart';
 import '../../state/agent_live_state.dart';
+import '../../state/app_notes.dart' show withoutAppNotes;
 import '../../state/connection_state.dart';
 import '../../state/engine_control.dart';
 import '../../state/eva_ui_state.dart';
@@ -346,7 +347,7 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
     final liveAgentSessionKeys = <String>{};
 
     EvaInboxEntry buildDshEntry(SessionSummary s, {required bool archived}) {
-      final rawTitle = s.title?.trim();
+      final rawTitle = s.title == null ? null : withoutAppNotes(s.title!).trim();
       final title = rawTitle != null && rawTitle.isNotEmpty ? chatTitleShown(rawTitle) : '未命名对话';
       final pendingKind = archived ? null : pendingMap[s.sessionId];
       final key = 'dsh:${s.sessionId}';
@@ -393,7 +394,8 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
         final key = 'agent:${a.backendId}:${a.sessionId}';
         if (agentArchive.deleted.contains(key)) continue;
         final isArch = agentArchive.archived.contains(key);
-        final title = a.title?.trim().isNotEmpty == true ? a.title!.trim() : a.backendId;
+        final cleanAgentTitle = a.title == null ? '' : withoutAppNotes(a.title!).trim();
+        final title = cleanAgentTitle.isNotEmpty ? cleanAgentTitle : a.backendId;
         late final EvaInboxEntry entry;
         entry = EvaInboxEntry(
           key: key,
@@ -426,7 +428,8 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
         final key = 'agent:${c.backendId}:${c.session.id}';
         if (agentArchive.deleted.contains(key)) continue;
         final isArch = agentArchive.archived.contains(key);
-        final title = c.session.title.trim().isNotEmpty ? c.session.title.trim() : '${c.backendLabel} 历史对话';
+        final cleanCachedTitle = withoutAppNotes(c.session.title).trim();
+        final title = cleanCachedTitle.isNotEmpty ? cleanCachedTitle : '${c.backendLabel} 历史对话';
         late final EvaInboxEntry entry;
         entry = EvaInboxEntry(
           key: key,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/agent_backend_state.dart';
+import '../../state/app_notes.dart' show withoutAppNotes;
 import '../../state/attachments.dart' show splitUploadedFiles;
 import '../../state/chat_state.dart' show CommandNotice, PendingPrompt, SendMode;
 import '../../state/settings_state.dart';
@@ -338,7 +339,7 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
     }
     final (:text, :files) = splitUploadedFiles(item.text);
     return UserBubble(
-      text: text,
+      text: withoutAppNotes(text),
       attachments: _sentAttachments('u${item.seq}', files),
       onQuote: widget.readOnly ? null : widget.onQuote,
       onTap: () => _toggleStamp(key),
@@ -352,7 +353,7 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
       UserRow(:final item, :final key) => _sent(item, key),
       // The same bubble the agent echoes, its pictures from this phone until then.
       PendingRow(:final prompt) => UserBubble(
-        text: prompt.text,
+        text: withoutAppNotes(prompt.text),
         attachments: prompt.attachments.isEmpty ? null : SentAttachments.pending(prompt.attachments),
         pendingLabel: switch (prompt.mode) {
           SendMode.steer => context.l10n.agentSendSteer,

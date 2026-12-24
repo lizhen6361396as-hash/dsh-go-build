@@ -17,6 +17,7 @@ import 'agent_transcript_cache.dart';
 import 'attachments.dart' show DraftAttachment, withUploadedFiles;
 import 'chat_state.dart' show PendingPrompt, SendMode;
 import 'connection_state.dart';
+import 'eva_ui_state.dart' show applyEvaPersonaNote, evaUiBuild, evaUiProvider;
 import 'hosts_state.dart';
 import 'sessions_state.dart';
 import 'workspaces_state.dart';
@@ -992,9 +993,10 @@ class AgentChatController extends Notifier<AgentChatView> {
         for (final draft in images)
           if (!draft.isImage) await channel.putFile(key, draft.name, draft.bytes),
       ];
+      final wireText = evaUiBuild ? applyEvaPersonaNote(trimmed, ref.read(evaUiProvider).replyPersona) : trimmed;
       Future<AgentSubmitReceipt> submit(String key) => channel.submit(
         key,
-        withUploadedFiles(trimmed, files),
+        withUploadedFiles(wireText, files),
         clientMessageId: id,
         // The Host runs an ACP agent's follow-up at once when nothing is in its
         // way, so a turn that began meanwhile cannot refuse it.

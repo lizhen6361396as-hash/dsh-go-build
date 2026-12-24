@@ -16,6 +16,7 @@ import '../../state/agent_backend_state.dart';
 import '../../state/agent_settings_state.dart' show agentChatControlsProvider, agentChatDefaultsProvider;
 import '../../state/engine_settings_state.dart' show FieldRef, engineSettingsProvider;
 import '../../state/android_features.dart';
+import '../../state/app_notes.dart' show withoutAppNotes;
 import '../../state/attachments.dart';
 import '../../state/chat_error_text.dart';
 import '../../state/chat_state.dart' show SendMode;
@@ -952,7 +953,10 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                 ),
           header: ChatHeader(
             scrolledUnder: empty ? null : _edges.scrolledUnder,
-            title: view.title?.isNotEmpty == true ? view.title! : l10n.commonNewChat,
+            title: () {
+              final t = view.title == null ? '' : withoutAppNotes(view.title!).trim();
+              return t.isNotEmpty ? t : l10n.commonNewChat;
+            }(),
             status: status,
             detail: headerDetails.isEmpty ? null : headerDetails.join(' · '),
             onOpenDrawer: widget.onOpenDrawer,
@@ -1039,6 +1043,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                               contextFraction: fraction,
                               hasAlert: sessionChanges.isNotEmpty || isBypass,
                               statusLabel: view.running ? '推演中' : '控制台',
+                              personaTag: evaState.replyPersona.shortTag,
                               trailing: view.running && hasText && (view.queuesWhileRunning || view.steersWhileRunning)
                                   ? Row(
                                       mainAxisSize: MainAxisSize.min,

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/eva_ui_state.dart';
 import 'eva_liquid_glass.dart';
@@ -17,6 +20,7 @@ class EvaComposerHubButton extends StatelessWidget {
     this.contextFraction,
     this.hasAlert = false,
     this.statusLabel,
+    this.personaTag,
     this.trailing,
   });
 
@@ -26,6 +30,7 @@ class EvaComposerHubButton extends StatelessWidget {
   final double? contextFraction;
   final bool hasAlert;
   final String? statusLabel;
+  final String? personaTag;
   final Widget? trailing;
 
   @override
@@ -44,6 +49,7 @@ class EvaComposerHubButton extends StatelessWidget {
 
     final labelParts = <String>[
       statusLabel ?? (running ? '推演中' : '控制台'),
+      if (personaTag != null && personaTag!.isNotEmpty) personaTag!,
       if (pct != null) '$pct%',
     ];
 
@@ -198,6 +204,7 @@ Future<void> showEvaComposerHubSheet(
                   ],
                 ),
                 const SizedBox(height: 8),
+                EvaHubPersonaSection(tokens: tokens),
                 bodyBuilder(sheetCtx),
               ],
             ),
@@ -283,6 +290,97 @@ class EvaHubStatusWrap extends StatelessWidget {
           ),
         ...extra,
       ],
+    );
+  }
+}
+
+/// Interactive reply-persona selector inside [showEvaComposerHubSheet]:
+/// 关闭 / 明日香 · 傲娇 / 绫波丽 · 三无. Persists in [evaUiProvider] and takes
+/// effect on the very next outgoing turn for both DSH and external agents.
+class EvaHubPersonaSection extends ConsumerWidget {
+  const EvaHubPersonaSection({super.key, required this.tokens});
+
+  final EvaThemeTokens tokens;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(evaUiProvider.select((s) => s.replyPersona));
+    final ctrl = ref.read(evaUiProvider.notifier);
+    final isDark = tokens.isDark;
+
+    Color accentFor(EvaReplyPersona p) => switch (p) {
+      EvaReplyPersona.off => tokens.textSecondary,
+      EvaReplyPersona.asuka => const Color(0xFFD62828),
+      EvaReplyPersona.rei => const Color(0xFF4F8FF7),
+    };
+
+    return EvaHubSection(
+      tokens: tokens,
+      title: '回复人设语气',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              for (final p in EvaReplyPersona.values)
+                Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      unawaited(ctrl.setReplyPersona(p));
+                    },
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: current == p
+                            ? accentFor(p).withValues(alpha: isDark ? 0.24 : 0.14)
+                            : (isDark
+                                  ? Colors.white.withValues(alpha: 0.05)
+                                  : const Color(0xFF17191E).withValues(alpha: 0.05)),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: current == p
+                              ? accentFor(p).withValues(alpha: isDark ? 0.78 : 0.62)
+                              : (isDark
+                                    ? Colors.white.withValues(alpha: 0.12)
+                                    : const Color(0xFF17191E).withValues(alpha: 0.12)),
+                          width: current == p ? 1.15 : 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (current == p) ...[
+                            Icon(Icons.check_rounded, size: 13, color: accentFor(p)),
+                            const SizedBox(width: 4),
+                          ],
+                          Text(
+                            p.label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: current == p ? FontWeight.w700 : FontWeight.w500,
+                              color: current == p ? tokens.textPrimary : tokens.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            current.description,
+            style: TextStyle(fontSize: 11, color: tokens.textSecondary),
+          ),
+        ],
+      ),
     );
   }
 }
