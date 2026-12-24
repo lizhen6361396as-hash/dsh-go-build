@@ -567,16 +567,27 @@ class _LightArchiveCell extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Actual 2K glazed porcelain 45° chamfered hardware plate (with exact shadow, 9 ticks & > chevron)
-            Image.asset(
-              'assets/eva/plates/light_btn_card.png',
-              fit: BoxFit.fill,
-              filterQuality: FilterQuality.high,
-              gaplessPlayback: true,
-            ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(11),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF1F1A14).withValues(alpha: 0.065),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Clean non-chamfered 2K glazed porcelain card plate (with authentic bottom micro-ticks & > chevron)
+              Image.asset(
+                'assets/eva/plates/light_btn_card.png',
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.high,
+                gaplessPlayback: true,
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 14, 22),
               child: Column(
@@ -652,7 +663,8 @@ class _LightArchiveCell extends StatelessWidget {
                 ],
               ),
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );
