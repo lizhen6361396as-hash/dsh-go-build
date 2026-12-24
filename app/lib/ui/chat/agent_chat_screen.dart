@@ -23,17 +23,23 @@ import '../../state/commands_state.dart';
 import '../../state/composer_quote.dart';
 import '../../state/connection_state.dart';
 import '../../state/draft_store.dart';
+import '../../state/eva_ui_state.dart' show EvaExpressionMood, evaUiBuild, evaUiProvider;
 import '../../state/hosts_state.dart' show activeHostProvider, hostLabel;
 import '../../state/run_activity.dart';
 import '../../state/session_search.dart' show folderLabel;
 import '../../state/settings_state.dart';
 import '../../state/voice_state.dart';
+import '../../state/wallpaper_state.dart' show customWallpaperProvider;
 import '../agents/header_agents.dart' show HeaderBack;
 import '../common/brief_notice.dart';
 import '../common/expandable_toolbar.dart';
 import '../common/fluid_bits.dart';
 import '../common/smooth_size.dart';
 import '../common/status_dot.dart';
+import '../eva/eva_inbox_banner.dart';
+import '../eva/eva_liquid_glass.dart';
+import '../eva/eva_theme.dart';
+import '../eva/eva_visuals.dart';
 import '../hive/second_look_sheet.dart';
 import '../pets/pet_perch.dart';
 import '../pets/pet_stage.dart';
@@ -41,12 +47,14 @@ import '../remote/agent_inventory_pages.dart';
 import '../remote/agent_settings_page.dart';
 import '../remote/agent_sign_in_page.dart';
 import '../session/agent_conversation_panel.dart' show AgentConversationPanel, openAgentDetail;
+import '../settings/antigravity_risk_guard_page.dart';
 import '../terminal/terminal_open.dart';
 import '../theme/theme.dart';
 import '../share/share_entry.dart' show AgentShareScope;
 import 'agent/agent_commands.dart';
 import 'agent/agent_docks.dart';
 import 'agent/agent_empty_state.dart';
+import 'agent/agent_handoff_sheet.dart';
 import 'agent/agent_history_sheet.dart';
 import 'agent/agent_lane_page.dart';
 import 'agent/agent_mode_sheet.dart';
@@ -57,11 +65,13 @@ import 'chat_chrome.dart';
 import 'chat_header.dart';
 import 'chat_list.dart' show StatusBarTop;
 import 'composer.dart';
+import 'diff_page.dart';
 import 'dock/dock_stack.dart' show dockFoldedProvider;
 import 'reply_feel.dart';
 import 'run_info.dart' show narrationOf, toolVerb;
 import 'slash_palette.dart';
 import 'tool_view.dart';
+import 'turn_summary.dart' show FileChange, sessionChangesOf;
 import 'voice/chat_voice.dart';
 import 'voice/voice_controller.dart';
 import 'widgets/activity_strip.dart';
@@ -151,6 +161,48 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
 
   /// How the last turn ended, for the header's live region.
   String? _spoken;
+
+  /// Non-blocking proxy/node mismatch reminder acknowledged for this session view.
+  bool _agyClashWarnConfirmed = false;
+
+  Future<bool> _confirmAntigravityProxyIfNeeded() async {
+    if (_agyClashWarnConfirmed) return true;
+    final conn = ref.read(activeConnectionProvider).value;
+    if (conn == null) return true;
+    final channel = conn.client.openAgentChannel();
+    Map<String, dynamic>? clash;
+    try {
+      final raw = await channel.request('antigravity-risk-audit', {});
+      if (raw is Map && raw['clash'] is Map) {
+        clash = Map<String, dynamic>.from(raw['clash'] as Map);
+      }
+    } catch (_) {
+      return true;
+    } finally {
+      await channel.dispose();
+    }
+    if (clash == null || clash['ok'] == true || !mounted) return true;
+    final title = (clash['title'] ?? '代理节点状态异常').toString();
+    final detail = (clash['detail'] ?? '未检测到预期代理节点').toString();
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('代理节点提醒'),
+        content: Text(
+          '$title\n$detail\n\n请确认当前已开启代理且出口为固定干净节点（如 GCP-俄勒冈-Reality / 美国635 中继 AI），避免裸连或使用公共脏 IP。\n\n此项仅作提醒，确认代理正常后即可继续发送。',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('确认继续')),
+        ],
+      ),
+    );
+    if (proceed == true) {
+      _agyClashWarnConfirmed = true;
+      return true;
+    }
+    return false;
+  }
 
   @override
   void initState() {
@@ -332,6 +384,9 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
       if (palette case PaletteMatches(:final commands, typed: true) when commands.isNotEmpty) {
         return _pick(commands.first);
       }
+    }
+    if (view.backendId == 'acp:agy' && !await _confirmAntigravityProxyIfNeeded()) {
+      return;
     }
     _input.clear();
     if (question != null) {
@@ -818,6 +873,64 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
     final modes = ref.watch(agentChatControlsProvider).view;
     final hasModeEntry = agentShowsMode(modes);
     final modeBesideStrip = activity != null && !typing && hasModeEntry;
+    final evaState = evaUiBuild ? ref.watch(evaUiProvider) : null;
+    final evaTokens = evaState != null && evaState.isEva
+        ? EvaThemeTokens.resolve(
+            evaState.character,
+            isDark: Theme.of(context).brightness == Brightness.dark,
+            pack: evaState.activePack,
+          )
+        : null;
+    final sessionChanges = started ? sessionChangesOf(view.items.whereType<ToolChatItem>()) : const <FileChange>[];
+    final diffAdded = sessionChanges.fold(0, (s, f) => s + f.added);
+    final diffRemoved = sessionChanges.fold(0, (s, f) => s + f.removed);
+    final errorText = view.error ?? '';
+    final isClashBlocked =
+        errorText.contains('Clash') || errorText.contains('节点') || errorText.contains('风控拦截');
+    final isConcurrencyOrQuota =
+        errorText.contains('并发') ||
+        errorText.contains('上限') ||
+        errorText.contains('429') ||
+        errorText.toLowerCase().contains('quota') ||
+        errorText.toLowerCase().contains('limit') ||
+        errorText.toLowerCase().contains('busy');
+    final canHandoff = view.session != null && !empty;
+    final ({String label, VoidCallback onPressed})? agentErrorAction = isClashBlocked
+        ? (
+            label: '风控守护',
+            onPressed: () {
+              unawaited(
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AntigravityRiskGuardPage())),
+              );
+            },
+          )
+        : isConcurrencyOrQuota && canHandoff
+        ? (label: '换模型交接', onPressed: () => unawaited(showAgentHandoffSheet(context)))
+        : view.retryable
+        ? (label: l10n.commonRetry, onPressed: () => unawaited(controller.retry()))
+        : canHandoff
+        ? (label: '换模型交接', onPressed: () => unawaited(showAgentHandoffSheet(context)))
+        : null;
+    final hasCustomWallpaper =
+        !evaUiBuild &&
+        evaState != null &&
+        evaState.effectiveShowScene &&
+        ref.watch(customWallpaperProvider.select((w) => w.value?.on ?? false));
+    final evaMood = evaState == null || !evaState.isEva
+        ? null
+        : view.error != null
+        ? EvaExpressionMood.error
+        : approval != null || question != null
+        ? EvaExpressionMood.alert
+        : activity?.kind == ActivityKind.compaction
+        ? EvaExpressionMood.compact
+        : activity?.kind == ActivityKind.tool
+        ? EvaExpressionMood.work
+        : view.running
+        ? EvaExpressionMood.think
+        : view.session == null && view.saved != null
+        ? EvaExpressionMood.sleep
+        : null;
 
     final scaffold = Scaffold(
       backgroundColor: Colors.transparent,
@@ -841,6 +954,8 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                     label: label,
                     opening: view.opening,
                     onSuggestion: _suggest,
+                    hideHeader: evaUiBuild,
+                    hero: null,
                   ),
                 )
               : ChatTextScale(
@@ -942,12 +1057,104 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                         child: ErrorBanner(
                           message: view.error!,
                           onDismiss: controller.dismissError,
-                          action: view.retryable
-                              ? (label: l10n.commonRetry, onPressed: () => unawaited(controller.retry()))
-                              : null,
+                          action: agentErrorAction,
                         ),
                       ),
               ),
+            ),
+            SmoothSize(
+              duration: AppMotion.of(context, AppMotion.standard),
+              curve: AppMotion.std,
+              alignment: Alignment.bottomLeft,
+              child: evaState != null &&
+                      evaState.isEva &&
+                      !typing &&
+                      (evaMood != null || !empty || sessionChanges.isNotEmpty || view.running)
+                  ? Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (evaMood != null) ...[
+                              EvaRunStatusChip(state: evaState, mood: evaMood),
+                              const SizedBox(width: 8),
+                            ],
+                            if (fraction != null && evaTokens != null) ...[
+                              EvaContextUsageRing(
+                                fraction: fraction,
+                                tokens: evaTokens,
+                                onTap: () => unawaited(showAgentUsageSheet(context)),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            if (sessionChanges.isNotEmpty) ...[
+                              EvaActionPill(
+                                icon: Icons.difference_outlined,
+                                label: '改动 ${sessionChanges.length} 文件 (+$diffAdded/-$diffRemoved)',
+                                accent: evaTokens?.accentSecondary ?? Theme.of(context).colorScheme.primary,
+                                onTap: () {
+                                  Feel.tick();
+                                  unawaited(Navigator.of(context).push(ChangeDiffPage.route(sessionChanges)));
+                                },
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            if (canHandoff) ...[
+                              EvaActionPill(
+                                icon: Icons.swap_horiz_rounded,
+                                label: '换模型交接',
+                                accent: evaTokens?.accentPrimary ?? Theme.of(context).colorScheme.primary,
+                                onTap: () {
+                                  Feel.tick();
+                                  unawaited(showAgentHandoffSheet(context));
+                                },
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            if (view.running && (view.queuesWhileRunning || view.steersWhileRunning))
+                              ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: _input,
+                                builder: (ctx, val, _) {
+                                  final hasText = val.text.trim().isNotEmpty;
+                                  final accent = evaTokens?.semanticWarning ?? Theme.of(ctx).colorScheme.primary;
+                                  if (!hasText) {
+                                    return EvaActionPill(
+                                      icon: Icons.schedule_send_outlined,
+                                      label: '运行中 · 可排队/纠偏',
+                                      accent: accent,
+                                      onTap: () => _focus.requestFocus(),
+                                    );
+                                  }
+                                  return Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (view.queuesWhileRunning)
+                                        EvaActionPill(
+                                          icon: Icons.playlist_add_rounded,
+                                          label: '排队续发',
+                                          accent: accent,
+                                          onTap: () => unawaited(_send(SendMode.queue)),
+                                        ),
+                                      if (view.queuesWhileRunning && view.steersWhileRunning)
+                                        const SizedBox(width: 6),
+                                      if (view.steersWhileRunning)
+                                        EvaActionPill(
+                                          icon: Icons.bolt_rounded,
+                                          label: '插话纠偏',
+                                          accent: evaTokens?.accentPrimary ?? Theme.of(ctx).colorScheme.primary,
+                                          onTap: () => unawaited(_send(SendMode.steer)),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : const SizedBox(width: double.infinity),
             ),
             // Always show the compact permission entry above the composer when idle
             // (calm on default, highlighted with quick-reset on bypass).
@@ -1088,13 +1295,36 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
       ),
     );
 
+    final useEvaBackdrop = evaUiBuild && evaState != null && evaState.isEva;
+    final showEvaScene = useEvaBackdrop || (evaState != null && evaState.effectiveShowChatBg && !hasCustomWallpaper);
+    // Always paint a solid theme canvas under the transparent Scaffold so external agents
+    // (Antigravity / Claude / Codex / OpenCode) NEVER fall through to an Android black window!
+    final framed = showEvaScene
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: EvaSceneBackdrop(
+                  state: evaState,
+                  isDark: Theme.of(context).brightness == Brightness.dark,
+                  dimmed: !empty,
+                ),
+              ),
+              scaffold,
+            ],
+          )
+        : ColoredBox(
+            color: evaTokens?.canvasBg ?? Theme.of(context).colorScheme.surface,
+            child: scaffold,
+          );
+
     // 「分享」 in here shares this conversation, not the DSH chat behind it.
     return AgentShareScope(
       title: view.title?.isNotEmpty == true ? view.title! : label,
       items: view.items,
       turns: view.turns,
       model: view.model,
-      child: _toTop == null ? scaffold : PrimaryScrollController(controller: _toTop, child: scaffold),
+      child: _toTop == null ? framed : PrimaryScrollController(controller: _toTop, child: framed),
     );
   }
 }

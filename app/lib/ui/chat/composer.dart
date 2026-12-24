@@ -17,7 +17,9 @@ import 'package:flutter/services.dart';
 import '../../desktop/platform.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
+import '../../state/eva_ui_state.dart' show evaUiBuild;
 import '../common/expand_reveal.dart';
+import '../eva/eva_theme.dart';
 import '../common/fluid_bits.dart';
 import '../common/smooth_size.dart';
 import '../fx/voice_glow/voice_beam.dart';
@@ -614,7 +616,10 @@ class _ComposerState extends State<Composer> with SingleTickerProviderStateMixin
                 skipTraversal: true,
                 onKeyEvent: fullscreen ? null : widget.onKeyEvent,
                 child: VoicePressTarget(
-                  onStart: holdTarget && !fullscreen ? () => _startVoice(hold: true) : null,
+                  // In EVA Agent build, never hijack long-press on the text field so native
+                  // Paste / Clipboard / Select All menus always work on an empty composer.
+                  // Users can still tap or hold the right-side microphone button for voice input.
+                  onStart: !evaUiBuild && holdTarget && !fullscreen ? () => _startVoice(hold: true) : null,
                   onEnd: (interrupted) => voice?.releaseHold(interrupted: interrupted),
                   child: TextField(
                     groupId: widget.groupId,
@@ -868,6 +873,39 @@ class _ComposerGlass extends StatelessWidget {
             fallbackFill: fill == null ? null : Color.alphaBlend(fill, scheme.surface),
             hairline: border,
           );
+    if (evaUiBuild && themeStyle.pack == null) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final evaTokens = Theme.of(context).extension<EvaThemeTokens>();
+      final bg = (evaTokens != null
+              ? (isDark ? const Color(0xFF12161E) : const Color(0xFFFCFAF5))
+              : (isDark ? const Color(0xFF13161E) : Colors.white))
+          .withValues(alpha: 0.97);
+      final line = evaTokens != null
+          ? (isDark
+                ? Colors.white.withValues(alpha: 0.14)
+                : evaTokens.accentPrimary.withValues(alpha: 0.22))
+          : (isDark ? Colors.white.withValues(alpha: 0.12) : Colors.black12);
+      // Restore Unit-03 sleek single-row morphing floating capsule pill with subtle EVA accent trim.
+      return AnimatedBuilder(
+        animation: open,
+        builder: (context, child) => Container(
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.lerp(closedRadius, openedRadius, open.value),
+            border: Border.all(color: line, width: 0.95),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.05),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: child,
+        ),
+        child: child,
+      );
+    }
     return AnimatedBuilder(
       animation: open,
       builder: (context, child) => GlassSurface(

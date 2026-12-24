@@ -163,6 +163,13 @@ flutter:
           weight: 500
         - asset: assets/fonts/JetBrainsMono-Bold.ttf
           weight: 700
+    # EVA Matisse-style heavy CJK Serif (SIL OFL 1.1 Noto Serif SC subset) for NERV editorial headings.
+    - family: EvaMatisse
+      fonts:
+        - asset: assets/fonts/EvaMatisse-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/EvaMatisse-Black.ttf
+          weight: 900
     # The Whale Island card's serif and italic: subsets made by
     # tool/make_whale_island_fonts.py (lib/ui/whale_island/whale_island_poster.dart).
 
@@ -170,6 +177,9 @@ flutter:
     # 三号机壁纸预设（lib/ui/settings/erhaoji_page.dart）。
     - assets/rei-wallpaper-light.jpg
     - assets/rei-wallpaper-dark.jpg
+    # EVA Agent 变体角色立绘与官方彩色模型图标（纯视觉素材，标准变体不使用）。
+    - assets/eva/
+    - assets/eva/icons/
     - assets/licenses/streaming-asr-model-APACHE-2.0.txt
     # Full upstream WebRTC Android release notices, shown by LicenseRegistry.
     - assets/licenses/webrtc-150.7871.04.md

@@ -14,11 +14,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../desktop/platform.dart';
 import '../../desktop/ui/desktop_frame.dart';
 import '../../links/app_links.dart';
-import '../../pets/overlay_channel.dart' show petOverlayChannelProvider;
+import '../../pets/overlay_channel.dart' show petOverlayChannelProvider, petOverlayProvider;
 import '../../pets/pet_overlay_bridge.dart';
 import '../../state/adaptive_layout_state.dart';
 import '../../state/android_features.dart';
 import '../../state/drawer_view_state.dart' show drawerSelectionProvider;
+import '../../state/eva_ui_state.dart' show EvaShellTab, evaUiBuild, evaUiProvider;
 import '../../state/hive_state.dart' show hiveAcrossBridgeProvider;
 import '../../state/quick_panel_state.dart';
 import '../../state/agent_backend_state.dart';
@@ -30,8 +31,13 @@ import '../chat/chat_screen.dart';
 import '../chat/composer_toast.dart' show composerToastGap;
 import '../engine/engine_screen.dart';
 import '../engine/reset_outcome.dart';
+import '../eva/eva_app_shell.dart';
+import '../eva/eva_capabilities_page.dart';
+import '../eva/eva_shell_bar.dart';
 import '../features/all_features_page.dart';
 import '../forum/forum_link_host.dart';
+import '../hive/hive_front.dart';
+import '../hive/hive_page.dart';
 import '../notify/background_net_host.dart';
 import '../notify/background_pause_host.dart';
 import '../notify/chat_alert_host.dart';
@@ -113,6 +119,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
   /// The pulled-over drawer's identity bar height: its notices stand above it.
   final _identityBar = ValueNotifier<double>(0);
 
+  /// Signal passed to [EvaAppShell] so notification taps / deep links auto-open chat.
+  final _evaRevealChat = ValueNotifier<int>(0);
+
   /// 「宠物设置」 from the floating pet's menu (every tap, not deduplicated).
   StreamSubscription<void>? _petSettings;
 
@@ -121,9 +130,14 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
     super.initState();
     _drawer.addListener(() => _drawerOpen.value = _drawer.value > 0);
     _quickPanel.addListener(() => _quickPanelOpen.value = _quickPanel.value > 0);
-    _petSettings = ref.read(petOverlayChannelProvider).settingsRequests.listen((_) {
-      if (mounted) unawaited(PetSettingsPage.open(context));
-    });
+    if (evaUiBuild) {
+      // EVA Agent removes the desktop pet completely; turn off any lingering floating overlay.
+      unawaited(ref.read(petOverlayProvider.notifier).turnOff());
+    } else {
+      _petSettings = ref.read(petOverlayChannelProvider).settingsRequests.listen((_) {
+        if (mounted) unawaited(PetSettingsPage.open(context));
+      });
+    }
   }
 
   @override
@@ -134,6 +148,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
     _drawerOpen.dispose();
     _quickPanelOpen.dispose();
     _identityBar.dispose();
+    _evaRevealChat.dispose();
     super.dispose();
   }
 
@@ -171,6 +186,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
   void _closeQuickPanel() => _slideClosed(_quickPanel);
 
   void _revealChat(bool animate) {
+    if (evaUiBuild) {
+      _evaRevealChat.value++;
+    }
     for (final side in [_drawer, _quickPanel]) {
       if (side.value == 0) continue;
       if (animate) {
@@ -357,8 +375,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
               ? FluidFadeIn(child: AgentChatScreen(onOpenDrawer: _onMenu))
               : ChatScreen(onOpenDrawer: _onMenu, backdrop: false),
         );
-    // The floating pet outside the app hears every pet state.
-    ref.listen<void>(petOverlayBridgeProvider, (_, _) {});
+    // The floating pet outside the app hears every pet state (disabled in EVA Agent).
+    if (!evaUiBuild) ref.listen<void>(petOverlayBridgeProvider, (_, _) {});
     // Keep the phone's cross-device HiveNode mesh link alive while connected to a paired computer.
     if (!desktop) ref.listen<void>(hiveAcrossBridgeProvider, (_, _) {});
 
@@ -420,12 +438,47 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
         if (mounted) _quickPanel.value = 0;
       });
     }
+    // On mobile EVA Agent builds, render the Unit-03 Liquid-Glass Floating Island Shell
+    // directly while keeping 100% of DSH Go's background hosts and runtime listeners active.
+    if (evaUiBuild && !sidebar && widget.chatBuilder == null && !widget.initiallyOpen) {
+      return SafeModeNoticeListener(
+        child: PhoneStopWatcher(
+          child: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: dshSystemOverlay(Theme.of(context).brightness),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ..._backgroundHosts(),
+                EvaAppShell(revealChatSignal: _evaRevealChat),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final evaShellOn = evaUiBuild && !sidebar && ref.watch(evaUiProvider.select((s) => s.isEva));
+    final evaTab = evaShellOn ? ref.watch(evaUiProvider.select((s) => s.activeTab)) : EvaShellTab.chat;
+    final Widget mainContent = evaShellOn
+        ? Column(
+            children: [
+              Expanded(
+                child: switch (evaTab) {
+                  EvaShellTab.chat => chat,
+                  EvaShellTab.hive => const HiveInFront(child: HivePage()),
+                  EvaShellTab.capabilities => const EvaCapabilitiesPage(),
+                },
+              ),
+              const EvaShellBar(),
+            ],
+          )
+        : chat;
     return SafeModeNoticeListener(
       child: PhoneStopWatcher(
         child: ListenableBuilder(
           listenable: _openSignals,
           builder: (context, child) => PopScope(
-            canPop: !_drawerOpen.value && !_quickPanelOpen.value && !(selecting && sidebar),
+            canPop: !_drawerOpen.value && !_quickPanelOpen.value && !(selecting && sidebar) && evaTab == EvaShellTab.chat,
             onPopInvokedWithResult: (didPop, _) {
               if (didPop) return;
               final selection = ref.read(drawerSelectionProvider.notifier);
@@ -433,8 +486,10 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
                 _closeQuickPanel();
               } else if (selection.active) {
                 selection.end();
-              } else {
+              } else if (_drawerOpen.value) {
                 _closeDrawer();
+              } else if (evaTab != EvaShellTab.chat) {
+                ref.read(evaUiProvider.notifier).setActiveTab(EvaShellTab.chat);
               }
             },
             child: child!,
@@ -474,8 +529,10 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
                               // areas still drag. Not 对话详情 beside it: its tabs swipe.
                               // No drawer to pull while the sidebar shows.
                               behavior: HitTestBehavior.translucent,
-                              gestures: {if (!sidebar) ..._drawerGestures, if (quickPanelOn) ..._quickPanelGestures},
-                              child: chat,
+                              gestures: evaTab == EvaShellTab.chat
+                                  ? {if (!sidebar) ..._drawerGestures, if (quickPanelOn) ..._quickPanelGestures}
+                                  : const {},
+                              child: mainContent,
                             ),
                             sidebar: SessionsDrawer(
                               key: const ValueKey('persistent-sidebar'),

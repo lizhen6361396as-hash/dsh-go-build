@@ -12,6 +12,9 @@ import '../../../desktop/platform.dart';
 import '../../../l10n/l10n.dart';
 import '../../../performance/refresh_rate.dart';
 import '../../../speech/read_aloud.dart';
+import '../../../state/eva_ui_state.dart' show evaUiBuild, evaUiProvider;
+import '../../eva/eva_liquid_glass.dart' show EvaModelBrandIcon;
+import '../../eva/eva_theme.dart';
 import '../../speech/speech_ui.dart';
 import '../../common/expand_reveal.dart';
 import '../../common/typing_indicator.dart';
@@ -287,6 +290,83 @@ class _AssistantMessageState extends State<AssistantMessage> {
 
   Widget _wrapAssistantBody(BuildContext context, Widget child) {
     final themeStyle = DshThemeStyle.of(context);
+    if (themeStyle.pack == null && evaUiBuild) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final tokens = Theme.of(context).extension<EvaThemeTokens>();
+      return Consumer(
+        builder: (ctx, ref, _) {
+          final eva = ref.watch(evaUiProvider);
+          final resolved = tokens ?? EvaThemeTokens.resolve(eva.character, isDark: isDark, pack: eva.activePack);
+          final modelName = (widget.item.model?.trim().isNotEmpty ?? false) ? widget.item.model!.trim() : 'DeepSeek';
+          final fill = (isDark ? const Color(0xFF12161E) : const Color(0xFFFCFAF5))
+              .withValues(alpha: eva.bubbleOpacity.clamp(0.84, 0.97));
+          return RepaintBoundary(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      EvaModelBrandIcon(kind: modelName, size: 16, showBg: false, isDark: isDark),
+                      const SizedBox(width: 6),
+                      Text(
+                        modelName,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: resolved.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: resolved.accentSecondary.withValues(alpha: isDark ? 0.18 : 0.12),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          resolved.codeBadge,
+                          style: TextStyle(
+                            fontFamily: 'JetBrainsMono',
+                            fontSize: 9.2,
+                            fontWeight: FontWeight.w700,
+                            color: resolved.accentSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: double.infinity,
+                  child: CustomPaint(
+                    foregroundPainter: _EvaCornerBracketsPainter(
+                      color: resolved.accentPrimary.withValues(alpha: isDark ? 0.65 : 0.55),
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: fill,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.09)
+                              : const Color(0xFF1A1C22).withValues(alpha: 0.09),
+                          width: 0.85,
+                        ),
+                      ),
+                      child: child,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    }
     if (themeStyle.pack == null) return child;
     final scheme = Theme.of(context).colorScheme;
     final rule = themeStyle.rule ?? scheme.primary.withValues(alpha: 0.65);
@@ -620,4 +700,46 @@ class _StallDotState extends State<_StallDot> with SingleTickerProviderStateMixi
       ),
     );
   }
+}
+
+/// Delicate 10px NERV L-corner tactical brackets framing EVA assistant reply cards.
+class _EvaCornerBracketsPainter extends CustomPainter {
+  const _EvaCornerBracketsPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const len = 10.0;
+    const inset = 1.0;
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = 1.25
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    // Top-left L bracket
+    canvas.drawPath(
+      Path()
+        ..moveTo(inset, inset + len)
+        ..lineTo(inset, inset + 4)
+        ..quadraticBezierTo(inset, inset, inset + 4, inset)
+        ..lineTo(inset + len, inset),
+      p,
+    );
+    // Bottom-right L bracket
+    final rx = size.width - inset;
+    final by = size.height - inset;
+    canvas.drawPath(
+      Path()
+        ..moveTo(rx - len, by)
+        ..lineTo(rx - 4, by)
+        ..quadraticBezierTo(rx, by, rx, by - 4)
+        ..lineTo(rx, by - len),
+      p,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _EvaCornerBracketsPainter old) => old.color != color;
 }

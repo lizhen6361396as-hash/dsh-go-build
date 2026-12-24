@@ -17,6 +17,8 @@ import '../engine/file_sharing_actions.dart';
 import '../engine/root_maintenance_banner.dart';
 import '../../diagnostics/app_error_log.dart';
 import '../../desktop/platform.dart';
+import '../../eva/eva_cost_router.dart';
+import '../../eva/eva_memory_store.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../remote/computer/computer_link.dart' show ComputerLink;
@@ -41,6 +43,8 @@ import '../../state/draft_store.dart';
 import '../../state/drawer_view_state.dart';
 import '../../state/engine_control.dart';
 import '../../state/engine_settings_state.dart' show engineSettingsProvider;
+import '../../state/eva_ui_state.dart' show EvaExpressionMood, evaUiBuild, evaUiProvider;
+import '../../state/wallpaper_state.dart' show customWallpaperProvider;
 import '../../state/exec_host_state.dart' show execHostStateProvider;
 import '../../state/features_state.dart' show agentPresetsProvider, jobsProvider, permissionStateProvider;
 import '../../state/fork_prompt_receipt.dart';
@@ -65,6 +69,11 @@ import '../common/brief_notice.dart';
 import '../common/expandable_toolbar.dart';
 import '../common/fluid_bits.dart';
 import '../common/ui_trace.dart';
+import '../eva/eva_inbox_banner.dart';
+import '../eva/eva_liquid_glass.dart';
+import '../eva/eva_memory_page.dart';
+import '../eva/eva_theme.dart';
+import '../eva/eva_visuals.dart';
 import '../common/smooth_size.dart';
 import '../common/status_dot.dart';
 import '../features/all_features_page.dart';
@@ -81,6 +90,7 @@ import '../safe_mode/engine_failure_card.dart';
 import '../safe_mode/safe_mode_banner.dart';
 import '../session/exec_host_sheet.dart' show execHostLabel;
 import '../session/session_detail_page.dart';
+import '../settings/antigravity_risk_guard_page.dart';
 import '../settings/media_settings_page.dart' show MediaSettingsPage, showMediaInstallSheet, showMediaUnavailableSheet;
 import '../shell/adaptive/adaptive_layout.dart' show WindowClass;
 import '../shell/drawer/folder_sheets.dart';
@@ -95,6 +105,7 @@ import 'chat_header.dart';
 import 'chat_list.dart';
 import 'composer.dart';
 import 'composer_toast.dart';
+import 'diff_page.dart';
 import 'reply_feel.dart';
 import 'dock/chat_dock.dart';
 import 'dock/dock_stack.dart';
@@ -112,6 +123,7 @@ import 'model_sheet.dart';
 import 'run_info.dart';
 import 'slash_palette.dart';
 import 'trajectory_sheet.dart';
+import 'turn_summary.dart' show FileChange, sessionChangesOf;
 import 'usage_sheet.dart';
 import 'voice/chat_voice.dart';
 import 'voice/voice_controller.dart';
@@ -1676,6 +1688,72 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     unawaited(_showModelSheet());
   }
 
+  /// Transparent memory recall sheet: inspect matched local FTS5 memories,
+  /// optionally inject into current draft, or jump to manage/delete them.
+  void _showRecalledMemories(List<EvaMemoryEntry> hits) {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text('已关联 ${hits.length} 条本地透明记忆', style: Theme.of(ctx).textTheme.titleMedium),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const EvaMemoryPage())));
+                      },
+                      child: const Text('管理记忆'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: hits.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) {
+                      final m = hits[i];
+                      return ListTile(
+                        dense: true,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        tileColor: Theme.of(ctx).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                        title: Text('[${m.layer.label}] ${m.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(m.content, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        trailing: IconButton(
+                          tooltip: '注入当前提问',
+                          icon: const Icon(Icons.add_comment_outlined, size: 18),
+                          onPressed: () {
+                            final prefix = '【参考记忆：${m.title}】${m.content}\n\n';
+                            final current = _input.text;
+                            if (!current.contains(m.title)) {
+                              _input.text = '$prefix$current';
+                              _input.selection = TextSelection.collapsed(offset: _input.text.length);
+                            }
+                            Navigator.of(ctx).pop();
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Where a model picked in a sheet opened now goes: the conversation open
   /// now (with none, the next new chat), on this host. The sheet can outlive
   /// that — the conversation deleted on the host while the catalog is read
@@ -1783,6 +1861,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     // one fix rather than a blank list.
     final idleBlank =
         idle != null && sessionId != null && ref.watch(chatProvider(sessionId).select((s) => s.items.isEmpty));
+    final evaState = evaUiBuild ? ref.watch(evaUiProvider) : null;
+    final sessionChanges = sessionId == null
+        ? const <FileChange>[]
+        : ref.watch(chatProvider(sessionId).select((s) => sessionChangesOf(s.items.whereType<ToolChatItem>())));
+    final diffAdded = sessionChanges.fold(0, (s, f) => s + f.added);
+    final diffRemoved = sessionChanges.fold(0, (s, f) => s + f.removed);
+    final hasCustomWallpaper =
+        !evaUiBuild && evaState != null && evaState.effectiveShowScene && ref.watch(customWallpaperProvider.select((w) => w.value?.on ?? false));
 
     // 只盯顶栏 / 输入条需要的几个字段:流式增量不重建整页。
     final chat = sessionId == null
@@ -2021,10 +2107,95 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       generate: readOnly ? null : generate,
       risk: !pillsBesideStrip,
     );
+    final evaRouter = evaUiBuild ? ref.watch(evaCostRouterProvider) : null;
+    final evaMemCount = evaUiBuild ? ref.watch(evaMemoryProvider.select((m) => m.totalCount)) : 0;
+    final showCompactChip =
+        evaUiBuild &&
+        evaRouter != null &&
+        evaRouter.enabled &&
+        evaRouter.autoCompactPrompt &&
+        sessionId != null &&
+        !readOnly &&
+        connected &&
+        !running &&
+        contextFraction != null &&
+        contextFraction >= evaRouter.compactThreshold;
+    final evaTokens = evaState != null && evaState.isEva
+        ? EvaThemeTokens.resolve(
+            evaState.character,
+            isDark: Theme.of(context).brightness == Brightness.dark,
+            pack: evaState.activePack,
+          )
+        : null;
+    final evaMood = evaState == null || !evaState.isEva
+        ? null
+        : error != null
+        ? EvaExpressionMood.error
+        : approval != null || question != null
+        ? EvaExpressionMood.alert
+        : running
+        ? EvaExpressionMood.think
+        : null;
+    final canSwitchModelOnError =
+        !readOnly &&
+        errorDetail != null &&
+        (errorDetail.contains('session/model-unavailable') ||
+            errorDetail.contains('session/provider-models-unavailable'));
+    final canResyncBusyError =
+        sessionId != null &&
+        errorDetail != null &&
+        errorDetail.contains('session/agent-busy') &&
+        !(chat?.resyncing ?? false);
+    final isGuardBlockedError =
+        (errorDetail != null &&
+            (errorDetail.contains('CLASH') ||
+                errorDetail.contains('GUARD') ||
+                errorDetail.contains('AGY_BUSY') ||
+                errorDetail.toLowerCase().contains('antigravity'))) ||
+        (error != null && (error.contains('Clash') || error.contains('风控') || error.contains('节点')));
+    final errorAction = canSwitchModelOnError
+        ? (label: l10n.chatSwitchModel, onPressed: _switchModel)
+        : canResyncBusyError
+        ? (
+            label: l10n.stateChatSyncRetry,
+            onPressed: () {
+              unawaited(ref.read(chatProvider(sessionId).notifier).resync());
+            },
+          )
+        : isGuardBlockedError
+        ? (
+            label: '风控守护',
+            onPressed: () {
+              unawaited(
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AntigravityRiskGuardPage())),
+              );
+            },
+          )
+        : null;
     final headerHeight = ChatChrome.headerHeightOf(context, typing: typing);
 
     Widget backdrop(Widget child) {
-      final framed = widget.backdrop ? WallpaperBackdrop(child: child) : child;
+      final useEvaBackdrop = evaUiBuild && evaState != null && evaState.isEva;
+      final showEvaScene = useEvaBackdrop || (evaState != null && evaState.effectiveShowChatBg && !hasCustomWallpaper);
+      // Place EvaSceneBackdrop INSIDE WallpaperBackdrop (above AppBackdrop's opaque gradient
+      // and below Scaffold(backgroundColor: Colors.transparent)) so the EVA scene actually shows,
+      // while Standard mode, high contrast, and custom wallpapers yield 100% cleanly.
+      final sceneChild = showEvaScene
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(
+                  child: EvaSceneBackdrop(
+                    state: evaState,
+                    isDark: Theme.of(context).brightness == Brightness.dark,
+                    dimmed: sessionId != null && !idleBlank,
+                  ),
+                ),
+                child,
+              ],
+            )
+          : child;
+      final framed = widget.backdrop && !useEvaBackdrop ? WallpaperBackdrop(child: sceneChild) : sceneChild;
       return _toTop == null ? framed : PrimaryScrollController(controller: _toTop, child: framed);
     }
 
@@ -2050,7 +2221,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                     ? Padding(
                         padding: EdgeInsets.only(top: headerHeight, bottom: ChatLayout.overlap),
                         child: Align(
-                          alignment: const Alignment(0, -0.25),
+                          alignment: evaUiBuild ? const Alignment(0, 0.42) : const Alignment(0, -0.25),
                           child: SingleChildScrollView(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
@@ -2059,6 +2230,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                 // own (a remote host has its own errors).
                                 if (failureCard) const EngineFailureCard(padding: EdgeInsets.fromLTRB(16, 0, 16, 20)),
                                 ChatEmptyState(
+                                  hideHeader: evaUiBuild,
+                                  hero: null,
+                                  title: null,
+                                  subtitle: null,
                                   connected: connected,
                                   suggestions: ref.watch(settingsProvider.select((s) => s.chatSuggestions))
                                       ? defaultSuggestions
@@ -2260,6 +2435,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                               child: ErrorBanner(
                                 message: error!,
                                 details: errorDetail,
+                                action: errorAction,
                                 onDismiss: () {
                                   if (sessionId == null) {
                                     setState(() => _localError = null);
@@ -2272,6 +2448,124 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                               ),
                             ),
                     ),
+                  ),
+                  SmoothSize(
+                    duration: AppMotion.of(context, AppMotion.standard),
+                    curve: AppMotion.std,
+                    alignment: Alignment.bottomLeft,
+                    child:
+                        evaState != null &&
+                            evaState.isEva &&
+                            !typing &&
+                            (evaMood != null ||
+                                (sessionId != null && !idleBlank) ||
+                                showCompactChip ||
+                                evaMemCount > 0 ||
+                                sessionChanges.isNotEmpty ||
+                                (chat?.running == true && !readOnly))
+                        ? Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (evaMood != null) ...[
+                                    EvaRunStatusChip(state: evaState, mood: evaMood),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  if (sessionId != null && contextFraction != null && evaTokens != null) ...[
+                                    EvaContextUsageRing(
+                                      fraction: contextFraction,
+                                      tokens: evaTokens,
+                                      onTap: () => unawaited(
+                                        showUsageSheet(context, sessionId: sessionId, model: chat?.model),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  if (sessionChanges.isNotEmpty) ...[
+                                    EvaActionPill(
+                                      icon: Icons.difference_outlined,
+                                      label: '改动 ${sessionChanges.length} 文件 (+$diffAdded/-$diffRemoved)',
+                                      accent: evaTokens?.accentSecondary ?? Theme.of(context).colorScheme.primary,
+                                      onTap: () {
+                                        Feel.tick();
+                                        unawaited(Navigator.of(context).push(ChangeDiffPage.route(sessionChanges)));
+                                      },
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  if (chat?.running == true && !readOnly) ...[
+                                    ValueListenableBuilder<TextEditingValue>(
+                                      valueListenable: _input,
+                                      builder: (ctx, val, _) {
+                                        final hasText = val.text.trim().isNotEmpty;
+                                        final warnAccent =
+                                            evaTokens?.semanticWarning ?? Theme.of(ctx).colorScheme.primary;
+                                        if (!hasText) {
+                                          return EvaActionPill(
+                                            icon: Icons.schedule_send_outlined,
+                                            label: '运行中 · 可排队/纠偏',
+                                            accent: warnAccent,
+                                            onTap: () => _focus.requestFocus(),
+                                          );
+                                        }
+                                        return Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            EvaActionPill(
+                                              icon: Icons.playlist_add_rounded,
+                                              label: '排队续发',
+                                              accent: warnAccent,
+                                              onTap: () => unawaited(_send(mode: SendMode.queue)),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            EvaActionPill(
+                                              icon: Icons.bolt_rounded,
+                                              label: '插话纠偏',
+                                              accent: evaTokens?.accentPrimary ?? Theme.of(ctx).colorScheme.primary,
+                                              onTap: () => unawaited(_send(mode: SendMode.steer)),
+                                            ),
+                                          ],
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  if (showCompactChip) ...[
+                                    EvaActionPill(
+                                      icon: Icons.compress_rounded,
+                                      label: '上下文 ${(contextFraction * 100).round()}% · 一键压缩',
+                                      accent: evaTokens?.semanticWarning ?? Theme.of(context).colorScheme.primary,
+                                      onTap: () {
+                                        unawaited(ref.read(evaCostRouterProvider.notifier).recordSavedCall());
+                                        unawaited(ref.read(chatProvider(sessionId).notifier).runCommand('/compact'));
+                                      },
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  if (evaMemCount > 0)
+                                    ValueListenableBuilder<TextEditingValue>(
+                                      valueListenable: _input,
+                                      builder: (ctx, val, _) {
+                                        final hits = ref
+                                            .read(evaMemoryProvider.notifier)
+                                            .matchSync(val.text, limit: 4);
+                                        if (hits.isEmpty) return const SizedBox.shrink();
+                                        return EvaActionPill(
+                                          icon: Icons.psychology_alt_outlined,
+                                          label: '已关联 ${hits.length} 条记忆',
+                                          accent: evaTokens?.accentPrimary ?? Theme.of(context).colorScheme.primary,
+                                          onTap: () => _showRecalledMemories(hits),
+                                        );
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : const SizedBox(width: double.infinity),
                   ),
                   PetPerch(
                     kind: PerchKind.banner,
