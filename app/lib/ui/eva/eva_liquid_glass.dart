@@ -215,7 +215,7 @@ class EvaModelBrandIcon extends StatelessWidget {
     final asset = assetForKind(kind, isDark: isDark);
     final iconSize = showBg ? size * 0.68 : size * 0.86;
     final bgColor = showBg
-        ? (isDark ? const Color(0xFF202738) : const Color(0xFFF1F5FB))
+        ? (isDark ? const Color(0xFF12161E) : const Color(0xFFF3EFE6))
         : Colors.transparent;
 
     Widget inner;
@@ -253,11 +253,11 @@ class EvaModelBrandIcon extends StatelessWidget {
       decoration: showBg
           ? BoxDecoration(
               color: bgColor,
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(size * 0.28),
               border: Border.all(
                 color: isDark
                     ? Colors.white.withValues(alpha: 0.10)
-                    : const Color(0xFF0F172A).withValues(alpha: 0.08),
+                    : const Color(0xFF17191E).withValues(alpha: 0.08),
                 width: 0.75,
               ),
             )

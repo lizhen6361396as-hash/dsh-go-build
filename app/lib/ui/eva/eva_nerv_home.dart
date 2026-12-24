@@ -20,13 +20,14 @@ import 'eva_agent_switch_page.dart';
 import 'eva_cadillac_cockpit.dart';
 import 'eva_memory_page.dart';
 import 'eva_nerv_home_light.dart';
+import 'eva_tactical_kit.dart';
 import 'eva_theme.dart';
 
-/// Dual-State EVA Home (`画廊态 ARCHIVE` ⇄ `座舱态 COCKPIT`):
-/// - Both states provide 100% identical functional entries (`01 終端對話`, `02 作戰核心`,
-///   `03 NERV 指揮部`, live Engine Sync + AGY Clash telemetry, `記憶庫 · 風控守護 · 設置`).
-/// - Top-left 1-tap switches directly between the two visual states with a silky 420ms transition.
-class EvaNervHomeScreen extends ConsumerWidget {
+/// Dual-State EVA Home (`画廊态 ARCHIVE v3` ⇄ `座舱态 COCKPIT v5`):
+/// - Feeds ONE real metric source (default: real Android BatteryManager level + plugged-in
+///   EXTERNAL/INTERNAL power state; tap to cycle Hive task completion % or Core link status)
+///   strictly to both Light Gallery tags and Dark Cockpit 7-segment gauge + needle.
+class EvaNervHomeScreen extends ConsumerStatefulWidget {
   const EvaNervHomeScreen({
     super.key,
     required this.onOpenDrawer,
@@ -40,20 +41,59 @@ class EvaNervHomeScreen extends ConsumerWidget {
   final VoidCallback onOpenSearch;
   final VoidCallback onOpenHive;
 
+  @override
+  ConsumerState<EvaNervHomeScreen> createState() => _EvaNervHomeScreenState();
+}
+
+class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with WidgetsBindingObserver {
+  EvaDevicePower _power = EvaDevicePower.unavailable;
+  Timer? _powerTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refreshPower());
+    _powerTimer = Timer.periodic(const Duration(seconds: 45), (_) => unawaited(_refreshPower()));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshPower());
+    }
+  }
+
+  @override
+  void dispose() {
+    _powerTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _refreshPower() async {
+    final next = await EvaPowerReader.read();
+    if (!mounted) return;
+    if (next.level != _power.level ||
+        next.isExternalPower != _power.isExternalPower ||
+        next.isCharging != _power.isCharging) {
+      setState(() => _power = next);
+    }
+  }
+
   void _push(BuildContext context, Widget page) {
     Feel.tick();
     unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page)));
   }
 
-  /// Direct 1-tap toggle between White Gallery (`ThemeMode.light`) and Dark Cockpit (`ThemeMode.dark`).
-  void _toggleVisualState(WidgetRef ref, bool currentlyDark) {
+  void _toggleVisualState(bool currentlyDark) {
     Feel.tick();
     final next = currentlyDark ? ThemeMode.light : ThemeMode.dark;
     unawaited(ref.read(settingsProvider.notifier).setThemeMode(next));
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final eva = ref.watch(evaUiProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final tokens = EvaThemeTokens.resolve(eva.character, isDark: isDark, pack: eva.activePack);
@@ -71,6 +111,15 @@ class EvaNervHomeScreen extends ConsumerWidget {
     final hivePending = hiveModel.rooms.where((r) => r.question != null).length;
     final coresCount = 1 + knownAgents.length;
 
+    int hiveTotalTasks = 0;
+    int hiveDoneTasks = 0;
+    for (final room in hiveModel.rooms) {
+      hiveTotalTasks += room.view.tasks.length;
+      hiveDoneTasks += room.done;
+    }
+    final double? hiveProgressPercent =
+        hiveTotalTasks > 0 ? (hiveDoneTasks * 100.0 / hiveTotalTasks) : null;
+
     final Widget screen = isDark
         ? EvaCadillacCockpit(
             key: const ValueKey('eva-home-cockpit'),
@@ -81,11 +130,17 @@ class EvaNervHomeScreen extends ConsumerWidget {
             coresCount: coresCount,
             runningAgy: runningAgy,
             hivePending: hivePending,
-            onToggleState: () => _toggleVisualState(ref, true),
-            onOpenDrawer: onOpenDrawer,
-            onOpenChats: onOpenChats,
-            onOpenHive: onOpenHive,
-            onOpenCores: () => _push(context, EvaAgentSwitchPage(onOpenDrawer: onOpenDrawer)),
+            powerState: _power,
+            hiveProgressPercent: hiveProgressPercent,
+            onCycleGaugeMetric: () => unawaited(ref.read(evaUiProvider.notifier).cycleGaugeMetric()),
+            onChangeClockSkin: (skin) => unawaited(
+              ref.read(evaUiProvider.notifier).setClockSkin(skin == EvaClockSkin.roe ? 'roe' : 'eoe'),
+            ),
+            onToggleState: () => _toggleVisualState(true),
+            onOpenDrawer: widget.onOpenDrawer,
+            onOpenChats: widget.onOpenChats,
+            onOpenHive: widget.onOpenHive,
+            onOpenCores: () => _push(context, EvaAgentSwitchPage(onOpenDrawer: widget.onOpenDrawer)),
             onOpenEngine: () => _push(context, const EngineScreen()),
             onOpenGuard: () => _push(context, const AntigravityRiskGuardPage()),
             onOpenMemory: () => _push(context, const EvaMemoryPage()),
@@ -99,12 +154,15 @@ class EvaNervHomeScreen extends ConsumerWidget {
             coresCount: coresCount,
             runningAgy: runningAgy,
             hivePending: hivePending,
-            onToggleState: () => _toggleVisualState(ref, false),
-            onOpenDrawer: onOpenDrawer,
-            onOpenChats: onOpenChats,
-            onOpenSearch: onOpenSearch,
-            onOpenHive: onOpenHive,
-            onOpenCores: () => _push(context, EvaAgentSwitchPage(onOpenDrawer: onOpenDrawer)),
+            powerState: _power,
+            hiveProgressPercent: hiveProgressPercent,
+            onCycleGaugeMetric: () => unawaited(ref.read(evaUiProvider.notifier).cycleGaugeMetric()),
+            onToggleState: () => _toggleVisualState(false),
+            onOpenDrawer: widget.onOpenDrawer,
+            onOpenChats: widget.onOpenChats,
+            onOpenSearch: widget.onOpenSearch,
+            onOpenHive: widget.onOpenHive,
+            onOpenCores: () => _push(context, EvaAgentSwitchPage(onOpenDrawer: widget.onOpenDrawer)),
             onOpenEngine: () => _push(context, const EngineScreen()),
             onOpenGuard: () => _push(context, const AntigravityRiskGuardPage()),
             onOpenMemory: () => _push(context, const EvaMemoryPage()),

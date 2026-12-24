@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import '../common/pressable.dart';
+import 'eva_tactical_kit.dart';
 import 'eva_theme.dart';
 
-/// Tactile 5-key EVA Precision Tactical Bottom Dock for the `01 終端對話` list & `02 NERV 指揮部`:
-/// - `00 主页` (returns to White Gallery / Dark Cockpit Home)
-/// - `01 对话` (unified single-chat list with pending badge)
-/// - Center dual-ring beveled crimson octagon `+` (quick new chat / combat cores)
-/// - `02 指挥部` (NERV multi-agent honeycomb hive with pending badge)
-/// - `03 核心` (dedicated independent Agent workspace switcher)
+/// Sealed site-wide 5-slot 45° micro-beveled EVA Tactical Dock (`首頁 / 對話 / ＋ / 指揮部 / 核心`).
+/// - Zero vertical dividers between slots; every slot meets >= 48dp touch area.
+/// - Uniform 4dp inset chamfered selected keycap (ink-black with 3dp crimson dot on light ceramic;
+///   ceramic white #F2F0E9 with dark ink on smoked OLED #161A22).
+/// - Center `+` with subtle 4-corner crosshair reticle acts purely as new-chat/cores action trigger.
 class EvaBottomChamferBar extends StatelessWidget {
   const EvaBottomChamferBar({
     super.key,
     required this.tokens,
     required this.activeIndex,
+    this.activeSlot,
     required this.chatPending,
     required this.hivePending,
     required this.onSelectHome,
@@ -24,7 +25,10 @@ class EvaBottomChamferBar extends StatelessWidget {
   });
 
   final EvaThemeTokens tokens;
+
+  /// Legacy 2-tab index (0=chat, 1=hive). Prefer [activeSlot] (0=home, 1=chat, 2=hive, 3=cores).
   final int activeIndex;
+  final int? activeSlot;
   final int chatPending;
   final int hivePending;
   final VoidCallback onSelectHome;
@@ -37,239 +41,221 @@ class EvaBottomChamferBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final isDark = tokens.isDark;
-    final deckFill = isDark ? const Color(0xFF10151F) : const Color(0xFFFAF7F0);
-    final deckBorder = isDark
-        ? Colors.white.withValues(alpha: 0.14)
-        : const Color(0xFF1A1C22).withValues(alpha: 0.16);
+    final resolvedSlot = activeSlot ?? (activeIndex == 1 ? 2 : 1);
+    final dockBg = isDark ? const Color(0xFF161A22).withValues(alpha: 0.92) : const Color(0xFFFFFEFA);
+    final dockBorder = isDark
+        ? Colors.white.withValues(alpha: 0.13)
+        : const Color(0xFF17191E).withValues(alpha: 0.10);
 
-    return Container(
-      color: tokens.canvasBg,
-      padding: EdgeInsets.fromLTRB(12, 6, 12, bottomPad > 0 ? bottomPad + 4 : 10),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
-        decoration: BoxDecoration(
-          color: deckFill,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: deckBorder, width: 1.0),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.08),
-              blurRadius: 12,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: _TacticalDockKey(
-                code: '00',
-                label: '主页',
-                icon: Icons.dashboard_outlined,
-                activeIcon: Icons.dashboard_rounded,
-                active: false,
-                badge: 0,
-                tokens: tokens,
-                onTap: onSelectHome,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: _TacticalDockKey(
-                code: '01',
-                label: '对话',
-                icon: Icons.chat_bubble_outline_rounded,
-                activeIcon: Icons.chat_bubble_rounded,
-                active: activeIndex == 0,
-                badge: chatPending,
-                tokens: tokens,
-                onTap: onSelectChat,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Pressable(
-              child: GestureDetector(
-                onTap: onTapNew,
-                child: Tooltip(
-                  message: '新建对话 / 作战核心',
-                  child: Container(
-                    width: 48,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      boxShadow: [
-                        BoxShadow(
-                          color: tokens.accentPrimary.withValues(alpha: isDark ? 0.45 : 0.30),
-                          blurRadius: 12,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: CustomPaint(
-                      painter: _OctagonPlusPainter(
-                        fill: tokens.accentPrimary,
-                        rimColor: Colors.white.withValues(alpha: 0.55),
-                      ),
-                      child: const Center(
-                        child: Icon(Icons.add_rounded, size: 24, color: Colors.white),
-                      ),
-                    ),
-                  ),
+    return ColoredBox(
+      color: isDark ? const Color(0xFF06080C) : tokens.canvasBg,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(14, 6, 14, bottomPad > 0 ? bottomPad + 6 : 10),
+        child: Center(
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 368),
+            child: EvaChamferBox.all(
+              cut: 11,
+              color: dockBg,
+              borderColor: dockBorder,
+              borderWidth: 0.9,
+              topHighlight: Colors.white.withValues(alpha: isDark ? 0.15 : 0.90),
+              shadows: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.10),
+                  blurRadius: 22,
+                  offset: const Offset(0, 7),
                 ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _TacticalDockKey(
-                code: '02',
-                label: '指挥部',
-                icon: Icons.hexagon_outlined,
-                activeIcon: Icons.hexagon_rounded,
-                active: activeIndex == 1,
-                badge: hivePending,
-                tokens: tokens,
-                onTap: onSelectHive,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: _TacticalDockKey(
-                code: '03',
-                label: '核心',
-                icon: Icons.hub_outlined,
-                activeIcon: Icons.hub_rounded,
-                active: false,
-                badge: 0,
-                tokens: tokens,
-                onTap: onSelectCores,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TacticalDockKey extends StatelessWidget {
-  const _TacticalDockKey({
-    required this.code,
-    required this.label,
-    required this.icon,
-    required this.activeIcon,
-    required this.active,
-    required this.badge,
-    required this.tokens,
-    required this.onTap,
-  });
-
-  final String code;
-  final String label;
-  final IconData icon;
-  final IconData activeIcon;
-  final bool active;
-  final int badge;
-  final EvaThemeTokens tokens;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = tokens.isDark;
-    final bg = active
-        ? (isDark ? tokens.accentPrimary.withValues(alpha: 0.20) : const Color(0xFF161922))
-        : Colors.transparent;
-    final border = active
-        ? (isDark ? tokens.accentPrimary.withValues(alpha: 0.65) : const Color(0xFF161922))
-        : (isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFF1A1C22).withValues(alpha: 0.06));
-    final fg = active
-        ? (isDark ? Colors.white : Colors.white)
-        : tokens.textSecondary;
-
-    return Pressable(
-      child: Material(
-        color: bg,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: BorderSide(color: border, width: active ? 1.0 : 0.7),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.06),
+                  blurRadius: 3,
+                  offset: const Offset(0, 1),
+                ),
+              ],
+              padding: const EdgeInsets.all(5),
+              child: SizedBox(
+                height: 52,
+                child: Row(
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(active ? activeIcon : icon, size: 16.5, color: active ? (isDark ? tokens.accentPrimary : Colors.white) : fg),
-                        const SizedBox(width: 2.5),
-                        Text(
-                          code,
-                          style: TextStyle(
-                            fontFamily: 'JetBrainsMono',
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w800,
-                            color: active
-                                ? (isDark ? tokens.accentPrimary : Colors.white.withValues(alpha: 0.72))
-                                : tokens.textMuted,
-                          ),
-                        ),
-                      ],
+                    _slot(
+                      isDark: isDark,
+                      active: resolvedSlot == 0,
+                      label: '首頁',
+                      icon: Icons.home_outlined,
+                      activeIcon: Icons.home_rounded,
+                      hasDot: false,
+                      onTap: onSelectHome,
                     ),
-                    const SizedBox(height: 2.5),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.8,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                        color: fg,
-                      ),
+                    _slot(
+                      isDark: isDark,
+                      active: resolvedSlot == 1,
+                      label: '對話',
+                      icon: Icons.chat_bubble_outline_rounded,
+                      activeIcon: Icons.chat_bubble_rounded,
+                      hasDot: chatPending > 0,
+                      onTap: onSelectChat,
+                    ),
+                    _centerPlus(isDark: isDark),
+                    _slot(
+                      isDark: isDark,
+                      active: resolvedSlot == 2,
+                      label: '指揮部',
+                      icon: Icons.groups_outlined,
+                      activeIcon: Icons.groups_rounded,
+                      hasDot: hivePending > 0,
+                      onTap: onSelectHive,
+                    ),
+                    _slot(
+                      isDark: isDark,
+                      active: resolvedSlot == 3,
+                      label: '核心',
+                      icon: Icons.hexagon_outlined,
+                      activeIcon: Icons.hexagon_rounded,
+                      hasDot: false,
+                      onTap: onSelectCores,
                     ),
                   ],
                 ),
               ),
-              if (active)
-                Positioned(
-                  bottom: 0,
-                  left: 12,
-                  right: 12,
-                  height: 2.2,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: tokens.accentPrimary,
-                      borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _slot({
+    required bool isDark,
+    required bool active,
+    required String label,
+    required IconData icon,
+    required IconData activeIcon,
+    required bool hasDot,
+    required VoidCallback onTap,
+  }) {
+    final pillBg = isDark ? const Color(0xFFF2F0E9) : const Color(0xFF17191E);
+    final activeFg = isDark ? const Color(0xFF17191E) : Colors.white;
+    final idleFg = isDark ? const Color(0xFF9EA6B4) : const Color(0xFF54524C);
+
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Semantics(
+          button: true,
+          selected: active,
+          label: label,
+          child: SizedBox(
+            height: 52,
+            child: active
+                ? EvaChamferBox.all(
+                    cut: 8,
+                    color: pillBg,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        if (!isDark)
+                          const Positioned(
+                            left: 7,
+                            top: 6,
+                            child: SizedBox(
+                              width: 3.5,
+                              height: 3.5,
+                              child: ColoredBox(color: Color(0xFFCB190F)),
+                            ),
+                          ),
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(activeIcon, size: 19.5, color: activeFg),
+                            const SizedBox(height: 2),
+                            Text(
+                              label,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.0,
+                                color: activeFg,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-              if (badge > 0)
-                Positioned(
-                  top: 3,
-                  right: 5,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: tokens.accentPrimary,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      badge > 99 ? '99+' : '$badge',
-                      style: const TextStyle(
-                        fontFamily: 'JetBrainsMono',
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                  )
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Icon(icon, size: 19.5, color: idleFg),
+                          if (hasDot)
+                            Positioned(
+                              right: -3,
+                              top: -2,
+                              child: Container(
+                                width: 5.5,
+                                height: 5.5,
+                                decoration: BoxDecoration(
+                                  color: isDark ? const Color(0xFFFF2345) : const Color(0xFFCB190F),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                    ),
+                      const SizedBox(height: 2),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w500,
+                          height: 1.0,
+                          color: idleFg,
+                        ),
+                      ),
+                    ],
                   ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _centerPlus({required bool isDark}) {
+    final plusColor = isDark ? const Color(0xFFF3F4F6) : const Color(0xFFCB190F);
+    final reticleColor = isDark
+        ? Colors.white.withValues(alpha: 0.24)
+        : const Color(0xFF17191E).withValues(alpha: 0.20);
+
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.mediumImpact();
+          onTapNew();
+        },
+        child: Tooltip(
+          message: '新建对话 / 作战核心',
+          child: SizedBox(
+            height: 52,
+            child: Center(
+              child: CustomPaint(
+                painter: _CrosshairReticlePainter(color: reticleColor),
+                child: SizedBox(
+                  width: 34,
+                  height: 34,
+                  child: Icon(Icons.add_rounded, size: 22, color: plusColor),
                 ),
-            ],
+              ),
+            ),
           ),
         ),
       ),
@@ -277,40 +263,38 @@ class _TacticalDockKey extends StatelessWidget {
   }
 }
 
-class _OctagonPlusPainter extends CustomPainter {
-  const _OctagonPlusPainter({required this.fill, required this.rimColor});
+class _CrosshairReticlePainter extends CustomPainter {
+  const _CrosshairReticlePainter({required this.color});
 
-  final Color fill;
-  final Color rimColor;
-
-  Path _octPath(double inset, double w, double h) {
-    final c = (w - inset * 2) * 0.28;
-    return Path()
-      ..moveTo(inset + c, inset)
-      ..lineTo(w - inset - c, inset)
-      ..lineTo(w - inset, inset + c)
-      ..lineTo(w - inset, h - inset - c)
-      ..lineTo(w - inset - c, h - inset)
-      ..lineTo(inset + c, h - inset)
-      ..lineTo(inset, h - inset - c)
-      ..lineTo(inset, inset + c)
-      ..close();
-  }
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final outer = _octPath(0, size.width, size.height);
-    canvas.drawPath(outer, Paint()..color = fill);
-    final inner = _octPath(3.0, size.width, size.height);
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = 0.9
+      ..style = PaintingStyle.stroke;
+    const arm = 5.0;
+    final w = size.width;
+    final h = size.height;
     canvas.drawPath(
-      inner,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0
-        ..color = rimColor,
+      Path()
+        ..moveTo(0, arm)
+        ..lineTo(0, 0)
+        ..lineTo(arm, 0)
+        ..moveTo(w - arm, 0)
+        ..lineTo(w, 0)
+        ..lineTo(w, arm)
+        ..moveTo(w, h - arm)
+        ..lineTo(w, h)
+        ..lineTo(w - arm, h)
+        ..moveTo(arm, h)
+        ..lineTo(0, h)
+        ..lineTo(0, h - arm),
+      p,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _OctagonPlusPainter old) => old.fill != fill || old.rimColor != rimColor;
+  bool shouldRepaint(covariant _CrosshairReticlePainter old) => old.color != color;
 }

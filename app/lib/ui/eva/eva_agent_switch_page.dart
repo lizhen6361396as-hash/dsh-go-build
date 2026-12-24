@@ -19,6 +19,7 @@ import '../remote/agent_sign_in_page.dart';
 import '../remote/agents_page.dart';
 import 'eva_inbox_tab.dart';
 import 'eva_liquid_glass.dart';
+import 'eva_tactical_kit.dart';
 import 'eva_theme.dart';
 
 /// Screen 06 (`02 作戰核心 · Agent 切換`):
@@ -193,15 +194,16 @@ class EvaAgentSwitchPage extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    IconButton(
-                      tooltip: '管理外部 Agent 后端',
-                      onPressed: () {
+                    EvaHeaderActionPill(
+                      isDark: isDark,
+                      icon: Icons.settings_outlined,
+                      label: '设置',
+                      onTap: () {
                         Feel.tick();
                         unawaited(
                           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AgentsPage())),
                         );
                       },
-                      icon: Icon(Icons.tune_rounded, size: 20, color: tokens.textSecondary),
                     ),
                   ],
                 ),
@@ -353,8 +355,8 @@ class _AgentSpaceCard extends StatelessWidget {
         color: cardFill,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: selected ? tokens.accentPrimary.withValues(alpha: 0.72) : cardBorder,
-          width: selected ? 1.25 : 0.9,
+          color: cardBorder,
+          width: 0.9,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -403,17 +405,17 @@ class _AgentSpaceCard extends StatelessWidget {
                               if (selected) ...[
                                 const SizedBox(width: 6),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                   decoration: BoxDecoration(
-                                    color: tokens.accentPrimary.withValues(alpha: tokens.isDark ? 0.22 : 0.12),
-                                    borderRadius: BorderRadius.circular(5),
+                                    color: tokens.accentPrimary,
+                                    borderRadius: BorderRadius.circular(8),
                                   ),
-                                  child: Text(
-                                    '当前',
+                                  child: const Text(
+                                    '当前默认',
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w700,
-                                      color: tokens.accentPrimary,
+                                      color: Colors.white,
                                     ),
                                   ),
                                 ),

@@ -166,13 +166,6 @@ class EvaSingleChatHeader extends StatelessWidget {
                     tooltip: searchOpen ? '关闭搜索' : '搜索单聊',
                     onTap: onToggleSearch,
                   ),
-                  EvaCleanIconBtn(
-                    icon: Icons.add_rounded,
-                    color: tokens.textPrimary,
-                    size: 26,
-                    tooltip: '新建单聊 / 选择作战核心',
-                    onTap: onNewTap,
-                  ),
                 ],
               ),
             ),

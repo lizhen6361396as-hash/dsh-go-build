@@ -51,6 +51,8 @@ class EvaUiState {
     this.customDarkBgPath,
     this.activePackId,
     this.installedPacks = const [],
+    this.clockSkin = 'eoe',
+    this.gaugeMetric = 'power',
     this.loaded = false,
   });
 
@@ -109,6 +111,8 @@ class EvaUiState {
 
   /// All installed `.evapack` archives discovered on disk.
   final List<InstalledEvaPack> installedPacks;
+  final String clockSkin; // 'eoe' | 'roe'
+  final String gaugeMetric; // 'power' | 'hive' | 'health'
   final bool loaded;
 
   bool get isEva => evaUiBuild && mode == EvaUiMode.eva;
@@ -162,6 +166,8 @@ class EvaUiState {
     String? activePackId,
     bool clearActivePack = false,
     List<InstalledEvaPack>? installedPacks,
+    String? clockSkin,
+    String? gaugeMetric,
     bool? loaded,
   }) => EvaUiState(
     mode: mode ?? this.mode,
@@ -186,6 +192,8 @@ class EvaUiState {
     customDarkBgPath: clearCustomDarkBg ? null : (customDarkBgPath ?? this.customDarkBgPath),
     activePackId: clearActivePack ? null : (activePackId ?? this.activePackId),
     installedPacks: installedPacks ?? this.installedPacks,
+    clockSkin: clockSkin ?? this.clockSkin,
+    gaugeMetric: gaugeMetric ?? this.gaugeMetric,
     loaded: loaded ?? this.loaded,
   );
 }
@@ -210,6 +218,8 @@ class EvaUiController extends Notifier<EvaUiState> {
   static const _customLightBgKey = 'eva_ui.custom_light_bg_path';
   static const _customDarkBgKey = 'eva_ui.custom_dark_bg_path';
   static const _activePackKey = 'eva_ui.active_pack_id';
+  static const _clockSkinKey = 'eva_ui.clock_skin';
+  static const _gaugeMetricKey = 'eva_ui.gauge_metric';
 
   late Future<void> _loaded;
 
@@ -241,6 +251,9 @@ class EvaUiController extends Notifier<EvaUiState> {
       final chatBgBrightness = (prefs.getDouble(_chatBgBrightnessKey) ?? 1.0).clamp(0.30, 1.40);
       final chatBgBlur = (prefs.getDouble(_chatBgBlurKey) ?? 0.0).clamp(0.0, 24.0);
       final pinned = (prefs.getStringList(_pinnedKey) ?? const <String>[]).toSet();
+      final savedClockSkin = prefs.getString(_clockSkinKey) == 'roe' ? 'roe' : 'eoe';
+      final rawMetric = prefs.getString(_gaugeMetricKey);
+      final savedGaugeMetric = (rawMetric == 'hive' || rawMetric == 'health') ? rawMetric! : 'power';
       state = EvaUiState(
         mode: mode,
         character: character,
@@ -264,6 +277,8 @@ class EvaUiController extends Notifier<EvaUiState> {
         customDarkBgPath: customDark != null && customDark.isNotEmpty ? customDark : null,
         activePackId: validPackId,
         installedPacks: packs,
+        clockSkin: savedClockSkin,
+        gaugeMetric: savedGaugeMetric,
         loaded: true,
       );
     } catch (_) {
@@ -502,6 +517,24 @@ class EvaUiController extends Notifier<EvaUiState> {
       (p) async {
         if (wasActive) await p.remove(_activePackKey);
       },
+    );
+  }
+
+  Future<void> setClockSkin(String skin) {
+    final normalized = skin == 'roe' ? 'roe' : 'eoe';
+    return _set(
+      (s) => s.copyWith(clockSkin: normalized),
+      (p) => p.setString(_clockSkinKey, normalized),
+    );
+  }
+
+  Future<void> cycleGaugeMetric() {
+    const order = ['power', 'hive', 'health'];
+    final idx = order.indexOf(state.gaugeMetric);
+    final next = order[(idx + 1) % order.length];
+    return _set(
+      (s) => s.copyWith(gaugeMetric: next),
+      (p) => p.setString(_gaugeMetricKey, next),
     );
   }
 }

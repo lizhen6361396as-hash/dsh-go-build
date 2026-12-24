@@ -12,6 +12,7 @@ import '../hive/room_page.dart';
 import 'eva_console_widgets.dart';
 import 'eva_hive_canvas.dart';
 import 'eva_liquid_glass.dart';
+import 'eva_tactical_kit.dart';
 import 'eva_theme.dart';
 
 /// Tab 2 (`屏 05 · 02 NERV 指揮部`): Unit-03 Borderless Honeycomb Hive backed 100% by [hiveProvider].
@@ -32,9 +33,9 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
   String? _selectedCellId;
   bool _canvasExpanded = true;
 
-  Future<void> _createRoom({String? initialText, bool initialEach = false}) async {
+  Future<void> _createRoom() async {
     Feel.tick();
-    final roomId = await showNewRoomSheet(context, initialText: initialText, initialEach: initialEach);
+    final roomId = await showNewRoomSheet(context);
     if (!mounted || roomId == null) return;
     unawaited(Navigator.of(context).push(RoomPage.route(roomId)));
   }
@@ -78,15 +79,15 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
           padding: EdgeInsets.fromLTRB(16, topPad + 10, 16, 28),
           children: [
-            // EVA Traditional Top Page Header ONLY
+            // Unified 03 NERV 指揮部 Primary Header (status badges in subtitle row + sleek [icon] 模型 pill)
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Text(
-                  '02',
+                  '03',
                   style: TextStyle(
                     fontFamily: 'EvaMatisse',
-                    fontSize: 42,
+                    fontSize: 40,
                     fontWeight: FontWeight.w900,
                     height: 1.0,
                     letterSpacing: -1.0,
@@ -99,34 +100,39 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Text(
+                        eva.isStandard ? '多模型協作' : 'NERV 指揮部',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'EvaMatisse',
+                          fontSize: 23,
+                          fontWeight: FontWeight.w900,
+                          color: pal.textPrimary,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Flexible(
-                            child: Text(
-                              eva.isStandard ? '多模型協作' : 'NERV 指揮部',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: 'EvaMatisse',
-                                fontSize: 24,
-                                fontWeight: FontWeight.w900,
-                                color: pal.textPrimary,
-                                letterSpacing: 0.3,
-                              ),
-                            ),
+                          Text(
+                            '${agentCells.length} 个协作席位 · $busyCount 运行中',
+                            style: TextStyle(fontSize: 11.5, color: pal.textSecondary),
                           ),
-                          const SizedBox(width: 7),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                             decoration: BoxDecoration(
-                              color: pal.amber.withValues(alpha: isDark ? 0.18 : 0.12),
+                              color: pal.amber.withValues(alpha: isDark ? 0.16 : 0.12),
                               borderRadius: BorderRadius.circular(5),
                             ),
                             child: Text(
                               'MAGI · ${agentCells.length.toString().padLeft(2, '0')}',
                               style: TextStyle(
                                 fontFamily: 'JetBrainsMono',
-                                fontSize: 9.8,
+                                fontSize: 9.5,
                                 fontWeight: FontWeight.w700,
                                 color: pal.amber,
                               ),
@@ -134,37 +140,15 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${agentCells.length} 个协作席位 · $busyCount 运行中 · AGY 硬锁 1 路',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11.8, color: pal.textSecondary),
-                      ),
                     ],
                   ),
                 ),
-                IconButton(
-                  tooltip: '新建协作群',
-                  onPressed: () => unawaited(_createRoom()),
-                  icon: Icon(Icons.add_circle_outline_rounded, size: 24, color: tokens.accentPrimary),
-                ),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                EvaHeaderActionPill(
+                  isDark: isDark,
+                  icon: Icons.hub_outlined,
+                  label: '模型',
+                  dotColor: busyCount > 0 ? pal.amber : pal.nervGreen,
                   onTap: widget.onOpenDrawer,
-                  child: Tooltip(
-                    message: '打开指挥抽屉与设置',
-                    child: SizedBox(
-                      width: 38,
-                      height: 38,
-                      child: Image.asset(
-                        'assets/eva/nerv-emblem.png',
-                        fit: BoxFit.contain,
-                        gaplessPlayback: true,
-                        errorBuilder: (_, _, _) => Icon(Icons.tune_rounded, size: 22, color: tokens.accentPrimary),
-                      ),
-                    ),
-                  ),
                 ),
               ],
             ),
@@ -318,60 +302,8 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
               ),
             ],
 
-            // 3) Clean 3-Column Simplified Quick Template Cards
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _TemplatePill(
-                    icon: Icons.architecture_rounded,
-                    label: '方案评审',
-                    pal: pal,
-                    cardFill: cardFill,
-                    cardBorder: cardBorder,
-                    onTap: () => unawaited(
-                      _createRoom(
-                        initialText: '【方案评审】请各位模型分别从架构合理性、风险边界、性能开销与落地成本评审以下方案，并给出明确拍板建议：\n',
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _TemplatePill(
-                    icon: Icons.code_rounded,
-                    label: '编码审查',
-                    pal: pal,
-                    cardFill: cardFill,
-                    cardBorder: cardBorder,
-                    onTap: () => unawaited(
-                      _createRoom(
-                        initialText: '【编码审查】请分工完成代码评审（正确性 / 边界条件 / 并发与安全隐患 / 性能），列出分级问题与修复补丁：\n',
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _TemplatePill(
-                    icon: Icons.compare_arrows_rounded,
-                    label: '独答对比',
-                    pal: pal,
-                    cardFill: cardFill,
-                    cardBorder: cardBorder,
-                    onTap: () => unawaited(
-                      _createRoom(
-                        initialText: '【独答对比】请各位模型先独立给出完整方案与关键依据，再由主控对比差异并收敛最优解：\n',
-                        initialEach: true,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            // 4) Collaboration Rooms with Unit-03 Segmented Progress Bars
-            const SizedBox(height: 18),
+            // 3) Collaboration Rooms with Unit-03 Segmented Progress Bars (removed bulky 3-template row)
+            const SizedBox(height: 16),
             Row(
               children: [
                 Text(
@@ -597,55 +529,6 @@ class _HiveActivityPulseStrip extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _TemplatePill extends StatelessWidget {
-  const _TemplatePill({
-    required this.icon,
-    required this.label,
-    required this.pal,
-    required this.cardFill,
-    required this.cardBorder,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final EvaHivePalette pal;
-  final Color cardFill;
-  final Color cardBorder;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: cardFill,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: cardBorder, width: 0.85),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 18, color: pal.isDark ? pal.amber : pal.accent),
-              const SizedBox(height: 5),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: pal.textPrimary),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

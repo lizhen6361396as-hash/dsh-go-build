@@ -1,0 +1,1103 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+/// Clock skin preset: EOE (sharp hex-bevel amber) or ROE (rounded shoulder crimson).
+enum EvaClockSkin { eoe, roe }
+
+EvaClockSkin parseEvaClockSkin(String? raw) =>
+    (raw ?? '').trim().toLowerCase() == 'roe' ? EvaClockSkin.roe : EvaClockSkin.eoe;
+
+/// Real device battery & umbilical cable power state (never fabricated).
+class EvaDevicePower {
+  const EvaDevicePower({
+    this.level,
+    this.isExternalPower,
+    this.isCharging = false,
+  });
+
+  final int? level; // 0..100 integer from Android BatteryManager; null when unavailable
+  final bool? isExternalPower; // true when plugged into AC/USB/Wireless (even at 100% full)
+  final bool isCharging;
+
+  static const EvaDevicePower unavailable = EvaDevicePower();
+}
+
+/// Reads real Android battery % and plugged-in power state via existing `dsh/app` MethodChannel,
+/// with zero-plugin sysfs fallback. Returns [EvaDevicePower.unavailable] when neither responds.
+class EvaPowerReader {
+  EvaPowerReader._();
+
+  static const _channel = MethodChannel('dsh/app');
+
+  static Future<EvaDevicePower> read() async {
+    try {
+      final res = await _channel.invokeMethod<dynamic>('getBatteryStatus');
+      if (res is Map) {
+        final rawLevel = res['level'];
+        final int? level = rawLevel is num ? rawLevel.round().clamp(0, 100) : null;
+        final bool? plugged = res['isPlugged'] is bool ? res['isPlugged'] as bool : null;
+        final bool charging = res['isCharging'] == true;
+        return EvaDevicePower(
+          level: level,
+          isExternalPower: plugged ?? (charging ? true : null),
+          isCharging: charging,
+        );
+      }
+    } catch (_) {}
+
+    try {
+      final capFile = File('/sys/class/power_supply/battery/capacity');
+      if (await capFile.exists()) {
+        final level = int.tryParse((await capFile.readAsString()).trim())?.clamp(0, 100);
+        bool? external;
+        bool charging = false;
+        final stFile = File('/sys/class/power_supply/battery/status');
+        if (await stFile.exists()) {
+          final st = (await stFile.readAsString()).trim().toLowerCase();
+          charging = st == 'charging';
+          if (st == 'charging' || st == 'full') {
+            external = true;
+          } else if (st == 'discharging' || st == 'not charging') {
+            external = false;
+          }
+        }
+        return EvaDevicePower(level: level, isExternalPower: external, isCharging: charging);
+      }
+    } catch (_) {}
+
+    return EvaDevicePower.unavailable;
+  }
+}
+
+/// 45° precision chamfered polygon path (EVA NERV mechanical bezel).
+Path buildEvaChamferPath(
+  Size size, {
+  double tl = 0,
+  double tr = 0,
+  double br = 0,
+  double bl = 0,
+}) {
+  final w = size.width;
+  final h = size.height;
+  final cTl = tl.clamp(0.0, math.min(w, h) * 0.45);
+  final cTr = tr.clamp(0.0, math.min(w, h) * 0.45);
+  final cBr = br.clamp(0.0, math.min(w, h) * 0.45);
+  final cBl = bl.clamp(0.0, math.min(w, h) * 0.45);
+  return Path()
+    ..moveTo(cTl, 0)
+    ..lineTo(w - cTr, 0)
+    ..lineTo(w, cTr)
+    ..lineTo(w, h - cBr)
+    ..lineTo(w - cBr, h)
+    ..lineTo(cBl, h)
+    ..lineTo(0, h - cBl)
+    ..lineTo(0, cTl)
+    ..close();
+}
+
+class EvaChamferClipper extends CustomClipper<Path> {
+  const EvaChamferClipper({
+    this.tl = 10,
+    this.tr = 10,
+    this.br = 10,
+    this.bl = 10,
+  });
+
+  const EvaChamferClipper.all(double cut)
+      : tl = cut,
+        tr = cut,
+        br = cut,
+        bl = cut;
+
+  final double tl;
+  final double tr;
+  final double br;
+  final double bl;
+
+  @override
+  Path getClip(Size size) => buildEvaChamferPath(size, tl: tl, tr: tr, br: br, bl: bl);
+
+  @override
+  bool shouldReclip(covariant EvaChamferClipper old) =>
+      old.tl != tl || old.tr != tr || old.br != br || old.bl != bl;
+}
+
+class _EvaChamferBorderPainter extends CustomPainter {
+  const _EvaChamferBorderPainter({
+    required this.tl,
+    required this.tr,
+    required this.br,
+    required this.bl,
+    this.borderColor,
+    this.borderWidth = 1.0,
+    this.topHighlight,
+    this.shadows,
+  });
+
+  final double tl;
+  final double tr;
+  final double br;
+  final double bl;
+  final Color? borderColor;
+  final double borderWidth;
+  final Color? topHighlight;
+  final List<BoxShadow>? shadows;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = buildEvaChamferPath(size, tl: tl, tr: tr, br: br, bl: bl);
+    if (shadows != null) {
+      for (final s in shadows!) {
+        final p = Paint()
+          ..color = s.color
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, s.blurRadius * 0.6);
+        canvas.save();
+        canvas.translate(s.offset.dx, s.offset.dy);
+        canvas.drawPath(path, p);
+        canvas.restore();
+      }
+    }
+    if (borderColor != null && borderWidth > 0) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = borderColor!
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = borderWidth,
+      );
+    }
+    if (topHighlight != null) {
+      canvas.drawLine(
+        Offset(tl + 1, 0.7),
+        Offset(size.width - tr - 1, 0.7),
+        Paint()
+          ..color = topHighlight!
+          ..strokeWidth = 0.9,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _EvaChamferBorderPainter old) =>
+      old.tl != tl ||
+      old.tr != tr ||
+      old.br != br ||
+      old.bl != bl ||
+      old.borderColor != borderColor ||
+      old.borderWidth != borderWidth ||
+      old.topHighlight != topHighlight;
+}
+
+/// Precision 45° chamfered tactical surface used across EVA homepage keys and dock.
+class EvaChamferBox extends StatelessWidget {
+  const EvaChamferBox({
+    super.key,
+    required this.child,
+    required this.color,
+    this.borderColor,
+    this.borderWidth = 1.0,
+    this.topHighlight,
+    this.shadows,
+    this.padding,
+    this.tl = 10,
+    this.tr = 10,
+    this.br = 10,
+    this.bl = 10,
+  });
+
+  const EvaChamferBox.all({
+    super.key,
+    required this.child,
+    required this.color,
+    required double cut,
+    this.borderColor,
+    this.borderWidth = 1.0,
+    this.topHighlight,
+    this.shadows,
+    this.padding,
+  })  : tl = cut,
+        tr = cut,
+        br = cut,
+        bl = cut;
+
+  final Widget child;
+  final Color color;
+  final Color? borderColor;
+  final double borderWidth;
+  final Color? topHighlight;
+  final List<BoxShadow>? shadows;
+  final EdgeInsetsGeometry? padding;
+  final double tl;
+  final double tr;
+  final double br;
+  final double bl;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _EvaChamferBorderPainter(
+        tl: tl,
+        tr: tr,
+        br: br,
+        bl: bl,
+        shadows: shadows,
+      ),
+      foregroundPainter: _EvaChamferBorderPainter(
+        tl: tl,
+        tr: tr,
+        br: br,
+        bl: bl,
+        borderColor: borderColor,
+        borderWidth: borderWidth,
+        topHighlight: topHighlight,
+      ),
+      child: ClipPath(
+        clipper: EvaChamferClipper(tl: tl, tr: tr, br: br, bl: bl),
+        child: Container(
+          color: color,
+          padding: padding,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Sleek header action pill (`[1.6dp icon] label`) replacing legacy single-char circles & duplicate '+'.
+class EvaHeaderActionPill extends StatelessWidget {
+  const EvaHeaderActionPill({
+    super.key,
+    required this.isDark,
+    required this.icon,
+    required this.label,
+    this.dotColor,
+    required this.onTap,
+  });
+
+  final bool isDark;
+  final IconData icon;
+  final String label;
+  final Color? dotColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = isDark ? const Color(0xFFF3F4F6) : const Color(0xFF17191E);
+    final bg = isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFFFFEFA);
+    final border = isDark
+        ? Colors.white.withValues(alpha: 0.14)
+        : const Color(0xFF17191E).withValues(alpha: 0.12);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 34, minWidth: 48),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: border, width: 0.9),
+            boxShadow: isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(icon, size: 15.5, color: fg),
+                  if (dotColor != null)
+                    Positioned(
+                      right: -2.5,
+                      top: -2,
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w600, color: fg),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Dual-skin EVA 7-segment CustomPainter (EOE sharp hex-bevel amber & ROE rounded shoulder crimson).
+class EvaSevenSegmentText extends StatelessWidget {
+  const EvaSevenSegmentText({
+    super.key,
+    required this.text,
+    required this.digitHeight,
+    this.skin = EvaClockSkin.eoe,
+    this.overrideLitColor,
+    this.glowScale = 1.0,
+    this.showGhostSegments = true,
+    this.semanticsLabel,
+  });
+
+  final String text;
+  final double digitHeight;
+  final EvaClockSkin skin;
+  final Color? overrideLitColor;
+  final double glowScale;
+  final bool showGhostSegments;
+  final String? semanticsLabel;
+
+  double _estimateWidth() {
+    final dw = digitHeight * 0.56;
+    final gap = digitHeight * 0.13;
+    double w = 0;
+    for (int i = 0; i < text.length; i++) {
+      final ch = text[i];
+      if (ch == ':' || ch == '.') {
+        w += digitHeight * 0.20;
+      } else if (ch == ' ') {
+        w += digitHeight * 0.22;
+      } else if (ch == '%') {
+        w += digitHeight * 0.42;
+      } else {
+        w += dw;
+      }
+      if (i < text.length - 1) w += gap;
+    }
+    return math.max(8.0, w);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lit = overrideLitColor ??
+        (skin == EvaClockSkin.roe ? const Color(0xFFFF2345) : const Color(0xFFFFB32B));
+    final width = _estimateWidth();
+    return Semantics(
+      label: semanticsLabel ?? text,
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: width,
+          height: digitHeight,
+          child: CustomPaint(
+            painter: _EvaSevenSegPainter(
+              text: text,
+              skin: skin,
+              litColor: lit,
+              glowScale: glowScale,
+              showGhost: showGhostSegments,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EvaSevenSegPainter extends CustomPainter {
+  const _EvaSevenSegPainter({
+    required this.text,
+    required this.skin,
+    required this.litColor,
+    required this.glowScale,
+    required this.showGhost,
+  });
+
+  final String text;
+  final EvaClockSkin skin;
+  final Color litColor;
+  final double glowScale;
+  final bool showGhost;
+
+  static const Map<String, int> _masks = {
+    '0': 1 | 2 | 4 | 8 | 16 | 32,
+    '1': 2 | 4,
+    '2': 1 | 2 | 64 | 16 | 8,
+    '3': 1 | 2 | 64 | 4 | 8,
+    '4': 32 | 64 | 2 | 4,
+    '5': 1 | 32 | 64 | 4 | 8,
+    '6': 1 | 32 | 64 | 4 | 8 | 16,
+    '7': 1 | 2 | 4,
+    '8': 1 | 2 | 4 | 8 | 16 | 32 | 64,
+    '9': 1 | 2 | 4 | 8 | 32 | 64,
+    '-': 64,
+    '—': 64,
+  };
+
+  Path _hSeg(double x, double y, double len, double t, {required bool isRoe}) {
+    final h = t * 0.5;
+    final cut = isRoe ? h * 0.72 : h * 1.05;
+    return Path()
+      ..moveTo(x + cut, y - h)
+      ..lineTo(x + len - cut, y - h)
+      ..lineTo(x + len, y)
+      ..lineTo(x + len - cut, y + h)
+      ..lineTo(x + cut, y + h)
+      ..lineTo(x, y)
+      ..close();
+  }
+
+  Path _vSeg(double x, double y, double len, double t, {required bool isRoe}) {
+    final h = t * 0.5;
+    final cut = isRoe ? h * 0.72 : h * 1.05;
+    return Path()
+      ..moveTo(x, y)
+      ..lineTo(x + h, y + cut)
+      ..lineTo(x + h, y + len - cut)
+      ..lineTo(x, y + len)
+      ..lineTo(x - h, y + len - cut)
+      ..lineTo(x - h, y + cut)
+      ..close();
+  }
+
+  List<Path> _digitPaths(double ox, double w, double h) {
+    final isRoe = skin == EvaClockSkin.roe;
+    final t = h * (isRoe ? 0.145 : 0.13);
+    final gap = t * 0.24;
+    final halfT = t * 0.5;
+    final midY = h * 0.5;
+    return [
+      _hSeg(ox + halfT + gap, halfT, w - t - gap * 2, t, isRoe: isRoe),
+      _vSeg(ox + w - halfT, halfT + gap, midY - halfT - gap * 2, t, isRoe: isRoe),
+      _vSeg(ox + w - halfT, midY + gap, h - midY - halfT - gap * 2, t, isRoe: isRoe),
+      _hSeg(ox + halfT + gap, h - halfT, w - t - gap * 2, t, isRoe: isRoe),
+      _vSeg(ox + halfT, midY + gap, h - midY - halfT - gap * 2, t, isRoe: isRoe),
+      _vSeg(ox + halfT, halfT + gap, midY - halfT - gap * 2, t, isRoe: isRoe),
+      _hSeg(ox + halfT + gap, midY, w - t - gap * 2, t, isRoe: isRoe),
+    ];
+  }
+
+  void _drawGlowingPath(Canvas canvas, Path path) {
+    if (glowScale > 0) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = litColor.withValues(alpha: (0.14 * glowScale).clamp(0.0, 0.35))
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4.5 * glowScale),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = litColor.withValues(alpha: (0.34 * glowScale).clamp(0.0, 0.65))
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.4 * glowScale),
+      );
+    }
+    canvas.drawPath(path, Paint()..color = litColor);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final h = size.height;
+    final dw = h * 0.56;
+    final charGap = h * 0.13;
+    final ghostPaint = Paint()..color = litColor.withValues(alpha: 0.055);
+    double x = 0;
+
+    for (int i = 0; i < text.length; i++) {
+      final ch = text[i];
+      if (ch == ':') {
+        final cw = h * 0.20;
+        final dot = h * 0.11;
+        final cx = x + cw * 0.5;
+        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.32), width: dot, height: dot)));
+        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.68), width: dot, height: dot)));
+        x += cw + charGap;
+      } else if (ch == '.') {
+        final cw = h * 0.20;
+        final dot = h * 0.12;
+        final cx = x + cw * 0.5;
+        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h - dot * 0.6), width: dot, height: dot)));
+        x += cw + charGap;
+      } else if (ch == ' ') {
+        x += h * 0.22 + charGap;
+      } else if (ch == '%') {
+        final cw = h * 0.42;
+        final tp = TextPainter(
+          text: TextSpan(
+            text: '%',
+            style: TextStyle(
+              color: litColor.withValues(alpha: 0.92),
+              fontSize: h * 0.46,
+              fontWeight: FontWeight.w800,
+              fontFamily: 'JetBrainsMono',
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, Offset(x + 1, h - tp.height - 1));
+        x += cw + charGap;
+      } else {
+        final mask = _masks[ch] ?? 0;
+        final segs = _digitPaths(x, dw, h);
+        for (int s = 0; s < 7; s++) {
+          if ((mask & (1 << s)) != 0) {
+            _drawGlowingPath(canvas, segs[s]);
+          } else if (showGhost) {
+            canvas.drawPath(segs[s], ghostPaint);
+          }
+        }
+        x += dw + charGap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _EvaSevenSegPainter old) =>
+      old.text != text ||
+      old.skin != skin ||
+      old.litColor != litColor ||
+      old.glowScale != glowScale ||
+      old.showGhost != showGhost;
+}
+
+/// Dark cockpit borderless OLED Activity Limit 24H clock strip.
+class EvaActivityClockStrip extends StatefulWidget {
+  const EvaActivityClockStrip({
+    super.key,
+    required this.skin,
+    required this.isExternalPower,
+    required this.onTapExpand,
+  });
+
+  final EvaClockSkin skin;
+  final bool? isExternalPower;
+  final VoidCallback onTapExpand;
+
+  @override
+  State<EvaActivityClockStrip> createState() => _EvaActivityClockStripState();
+}
+
+class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
+  late DateTime _now;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _now = DateTime.now();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  String _two(int n) => n.toString().padLeft(2, '0');
+
+  @override
+  Widget build(BuildContext context) {
+    final isRoe = widget.skin == EvaClockSkin.roe;
+    final accent = isRoe ? const Color(0xFFFF2345) : const Color(0xFFFFB32B);
+    final tickColor = isRoe ? Colors.white.withValues(alpha: 0.78) : const Color(0xFF7DD3FC);
+    final externalOn = widget.isExternalPower == true;
+    final hm = '${_two(_now.hour)}:${_two(_now.minute)}';
+    final ss = ':${_two(_now.second)}';
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        widget.onTapExpand();
+      },
+      child: Container(
+        decoration: isRoe
+            ? BoxDecoration(
+                color: const Color(0xFF151331).withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(8),
+              )
+            : null,
+        child: CustomPaint(
+          painter: _EvaClockShoulderPainter(accent: accent, tickColor: tickColor),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 2, 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  flex: 73,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(left: 10, bottom: 5),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '活動限界',
+                              style: TextStyle(
+                                fontFamily: 'EvaMatisse',
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.0,
+                                color: isRoe ? Colors.white.withValues(alpha: 0.90) : accent,
+                              ),
+                            ),
+                            Text(
+                              '  /  24H',
+                              style: TextStyle(
+                                fontFamily: 'JetBrainsMono',
+                                fontSize: 10.2,
+                                fontWeight: FontWeight.w700,
+                                color: (isRoe ? Colors.white : accent).withValues(alpha: 0.72),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.bottomLeft,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            EvaSevenSegmentText(
+                              text: hm,
+                              digitHeight: 46,
+                              skin: widget.skin,
+                              glowScale: 0.95,
+                              semanticsLabel: '当前时间 $hm$ss',
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(left: 2, bottom: 1),
+                              child: EvaSevenSegmentText(
+                                text: ss,
+                                digitHeight: 28,
+                                skin: widget.skin,
+                                glowScale: 0.85,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 27,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _PowerStatusCell(zh: '内部', en: 'INTERNAL', active: !externalOn, skin: widget.skin),
+                      const SizedBox(height: 4),
+                      _PowerStatusCell(zh: '外部', en: 'EXTERNAL', active: externalOn, skin: widget.skin),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EvaClockShoulderPainter extends CustomPainter {
+  const _EvaClockShoulderPainter({required this.accent, required this.tickColor});
+
+  final Color accent;
+  final Color tickColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shoulder = Path()
+      ..moveTo(0, 26)
+      ..lineTo(13, 4)
+      ..lineTo(17, 4)
+      ..lineTo(4, 26)
+      ..close();
+    canvas.drawPath(shoulder, Paint()..color = accent.withValues(alpha: 0.88));
+
+    final linePaint = Paint()
+      ..shader = LinearGradient(
+        colors: [
+          accent.withValues(alpha: 0.78),
+          accent.withValues(alpha: 0.26),
+          accent.withValues(alpha: 0.0),
+        ],
+        stops: const [0.0, 0.55, 1.0],
+      ).createShader(Rect.fromLTWH(15, 0, size.width * 0.66, 8))
+      ..strokeWidth = 1.2
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(Offset(15, 4.5), Offset(size.width * 0.68, 4.5), linePaint);
+
+    final tickPaint = Paint()
+      ..color = tickColor.withValues(alpha: 0.78)
+      ..strokeWidth = 1.1;
+    for (final rx in [size.width * 0.34, size.width * 0.56]) {
+      canvas.drawLine(Offset(rx, 2.0), Offset(rx, 7.2), tickPaint);
+      canvas.drawLine(Offset(rx + 3.2, 2.0), Offset(rx + 3.2, 7.2), tickPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _EvaClockShoulderPainter old) =>
+      old.accent != accent || old.tickColor != tickColor;
+}
+
+class _PowerStatusCell extends StatelessWidget {
+  const _PowerStatusCell({
+    required this.zh,
+    required this.en,
+    required this.active,
+    required this.skin,
+  });
+
+  final String zh;
+  final String en;
+  final bool active;
+  final EvaClockSkin skin;
+
+  @override
+  Widget build(BuildContext context) {
+    final isRoe = skin == EvaClockSkin.roe;
+    final litBorder = isRoe
+        ? const Color(0xFFDCEEFF).withValues(alpha: 0.80)
+        : const Color(0xFFFFB32B).withValues(alpha: 0.72);
+    final dimBorder = Colors.white.withValues(alpha: 0.08);
+    final bg = active
+        ? (isRoe
+            ? const Color(0xFFDCEEFF).withValues(alpha: 0.92)
+            : const Color(0xFFFFB32B).withValues(alpha: 0.12))
+        : Colors.transparent;
+    final fg = active
+        ? (isRoe ? const Color(0xFFFF2345) : const Color(0xFFFFB32B))
+        : Colors.white.withValues(alpha: 0.18);
+
+    return Container(
+      height: 31,
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border.all(color: active ? litBorder : dimBorder, width: active ? 1.0 : 0.7),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  zh,
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, height: 1.05, color: fg),
+                ),
+                Text(
+                  en,
+                  style: TextStyle(
+                    fontFamily: 'JetBrainsMono',
+                    fontSize: 7.0,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.3,
+                    color: fg.withValues(alpha: active ? 0.85 : 0.65),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (active)
+            SizedBox(
+              width: 13,
+              height: double.infinity,
+              child: CustomPaint(
+                painter: _HazardEndStripPainter(
+                  stripeColor: isRoe ? const Color(0xFFFF2345) : const Color(0xFFD92418),
+                  bgColor: isRoe ? const Color(0xFF151331) : const Color(0xFF06080C),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HazardEndStripPainter extends CustomPainter {
+  const _HazardEndStripPainter({required this.stripeColor, required this.bgColor});
+
+  final Color stripeColor;
+  final Color bgColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, Paint()..color = bgColor);
+    final p = Paint()..color = stripeColor;
+    const w = 4.2;
+    for (double y = -size.width; y < size.height + size.width; y += w * 2) {
+      final path = Path()
+        ..moveTo(0, y + size.width * 0.7)
+        ..lineTo(size.width, y)
+        ..lineTo(size.width, y + w)
+        ..lineTo(0, y + size.width * 0.7 + w)
+        ..close();
+      canvas.drawPath(path, p);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _HazardEndStripPainter old) =>
+      old.stripeColor != stripeColor || old.bgColor != bgColor;
+}
+
+/// Expanded ~3.2:1 EVA Activity Limit clock modal supporting 24H real-time & 5:00:00 countdown
+/// plus live EOE / ROE skin switching.
+class EvaClockExpandedSheet extends StatefulWidget {
+  const EvaClockExpandedSheet({
+    super.key,
+    required this.initialSkin,
+    required this.isExternalPower,
+    required this.onSkinChanged,
+  });
+
+  final EvaClockSkin initialSkin;
+  final bool? isExternalPower;
+  final ValueChanged<EvaClockSkin> onSkinChanged;
+
+  @override
+  State<EvaClockExpandedSheet> createState() => _EvaClockExpandedSheetState();
+}
+
+class _EvaClockExpandedSheetState extends State<EvaClockExpandedSheet> {
+  late EvaClockSkin _skin;
+  bool _countdownMode = false;
+  bool _running = false;
+  int _remainingMs = 5 * 60 * 1000;
+  DateTime _now = DateTime.now();
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _skin = widget.initialSkin;
+    _tick = Timer.periodic(const Duration(milliseconds: 50), (_) {
+      if (!mounted) return;
+      if (_countdownMode) {
+        if (_running && _remainingMs > 0) {
+          setState(() => _remainingMs = math.max(0, _remainingMs - 50));
+          if (_remainingMs == 0) _running = false;
+        }
+      } else {
+        final now = DateTime.now();
+        if (now.second != _now.second) setState(() => _now = now);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  String _two(int n) => n.toString().padLeft(2, '0');
+
+  @override
+  Widget build(BuildContext context) {
+    final isRoe = _skin == EvaClockSkin.roe;
+    final accent = isRoe ? const Color(0xFFFF2345) : const Color(0xFFFFB32B);
+    final externalOn = widget.isExternalPower == true;
+
+    String mainDigits;
+    String tailDigits;
+    String subtitle;
+    if (_countdownMode) {
+      final totalSec = _remainingMs ~/ 1000;
+      mainDigits = '${totalSec ~/ 60}:${_two(totalSec % 60)}';
+      tailDigits = ':${_two((_remainingMs % 1000) ~/ 10)}';
+      subtitle = 'ACTIVE TIME REMAINING';
+    } else {
+      mainDigits = '${_two(_now.hour)}:${_two(_now.minute)}';
+      tailDigits = ':${_two(_now.second)}';
+      subtitle = '24H REALTIME';
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: isRoe ? const Color(0xFF151331) : const Color(0xFF06080C),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        border: Border(top: BorderSide(color: accent.withValues(alpha: 0.35), width: 1)),
+      ),
+      padding: EdgeInsets.fromLTRB(18, 14, 18, MediaQuery.paddingOf(context).bottom + 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 38,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(height: 16),
+          AspectRatio(
+            aspectRatio: 3.15,
+            child: CustomPaint(
+              painter: _EvaClockShoulderPainter(
+                accent: accent,
+                tickColor: isRoe ? Colors.white.withValues(alpha: 0.85) : const Color(0xFF7DD3FC),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 4, 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      flex: 74,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8, bottom: 4),
+                            child: Text(
+                              '活動限界  /  $subtitle',
+                              style: TextStyle(
+                                fontFamily: 'EvaMatisse',
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                                color: (isRoe ? Colors.white : accent).withValues(alpha: 0.85),
+                              ),
+                            ),
+                          ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.bottomLeft,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                EvaSevenSegmentText(text: mainDigits, digitHeight: 54, skin: _skin, glowScale: 1.0),
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 3, bottom: 1),
+                                  child: EvaSevenSegmentText(text: tailDigits, digitHeight: 34, skin: _skin, glowScale: 0.9),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 26,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          _PowerStatusCell(zh: '内部', en: 'INTERNAL', active: !externalOn, skin: _skin),
+                          const SizedBox(height: 5),
+                          _PowerStatusCell(zh: '外部', en: 'EXTERNAL', active: externalOn, skin: _skin),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              _chip('EOE 锐切琥珀', _skin == EvaClockSkin.eoe, const Color(0xFFFFB32B), () {
+                setState(() => _skin = EvaClockSkin.eoe);
+                widget.onSkinChanged(EvaClockSkin.eoe);
+              }),
+              const SizedBox(width: 8),
+              _chip('ROE 新剧场朱红', _skin == EvaClockSkin.roe, const Color(0xFFFF2345), () {
+                setState(() => _skin = EvaClockSkin.roe);
+                widget.onSkinChanged(EvaClockSkin.roe);
+              }),
+              const Spacer(),
+              _chip(_countdownMode ? '切回 24H' : '5:00 倒计时', _countdownMode, Colors.white, () {
+                setState(() {
+                  _countdownMode = !_countdownMode;
+                  _running = false;
+                });
+              }),
+            ],
+          ),
+          if (_countdownMode) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: const Color(0xFF06080C)),
+                    onPressed: () => setState(() => _running = !_running),
+                    child: Text(_running ? '暂停' : '开始倒计时'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white70,
+                    side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
+                  ),
+                  onPressed: () => setState(() {
+                    _running = false;
+                    _remainingMs = 5 * 60 * 1000;
+                  }),
+                  child: const Text('重置 5:00'),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(String label, bool selected, Color color, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? color.withValues(alpha: 0.18) : Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? color.withValues(alpha: 0.72) : Colors.white.withValues(alpha: 0.14),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: selected ? color : Colors.white70),
+        ),
+      ),
+    );
+  }
+}
