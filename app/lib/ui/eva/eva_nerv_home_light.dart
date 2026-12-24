@@ -302,7 +302,7 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                           fit: StackFit.expand,
                           children: [
                             Opacity(
-                              opacity: 0.22,
+                              opacity: 0.14,
                               child: Image.asset(
                                 'assets/eva/nerv-vermilion-plate.jpg',
                                 fit: BoxFit.cover,
@@ -311,10 +311,6 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
                               ),
                             ),
-                            if (widget.eva.effectiveEnableMotion)
-                              IgnorePointer(
-                                child: CustomPaint(painter: EvaVermilionWaveSheenPainter(phase: phase)),
-                              ),
                             Padding(
                               padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
                               child: Column(
@@ -656,6 +652,12 @@ class _LightArchiveCell extends StatelessWidget {
                   ),
                   const Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF54524C)),
                 ],
+              ),
+              const SizedBox(height: 6),
+              EvaMicroTickStrip(
+                color: const Color(0xFF17191E).withValues(alpha: 0.24),
+                count: 9,
+                height: 3.8,
               ),
             ],
           ),

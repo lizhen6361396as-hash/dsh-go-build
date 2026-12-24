@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'eva_console_widgets.dart';
 import 'eva_liquid_glass.dart';
 import 'eva_theme.dart';
 
@@ -153,6 +154,12 @@ class EvaSingleChatHeader extends StatelessWidget {
                               letterSpacing: 0.3,
                               color: tokens.textPrimary,
                             ),
+                          ),
+                          const SizedBox(width: 8),
+                          EvaHazardStripe(
+                            width: 24,
+                            height: 10,
+                            color: tokens.accentPrimary.withValues(alpha: tokens.isDark ? 0.34 : 0.26),
                           ),
                         ],
                       ),

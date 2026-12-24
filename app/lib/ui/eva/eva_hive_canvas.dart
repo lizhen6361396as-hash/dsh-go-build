@@ -510,42 +510,29 @@ class _EvaHiveCanvasPainter extends CustomPainter {
     final startCol = ((-origin.dx - gridR) / gdx).floor();
     final endCol = ((size.width - origin.dx + gridR) / gdx).ceil();
 
-    // 1) Continuous pointy-top hex lattice fading softly at edges.
+    // 1) Subtle radial-fading hex lattice (Unit-03 borderless honeycomb, fades cleanly into ceramic/OLED).
+    final center = clusters.length == 1 ? clusters.first.anchor : Offset(size.width / 2, size.height / 2);
+    final maxR = math.max(size.width, size.height) * 0.56;
     for (int row = startRow; row <= endRow; row++) {
       final y = origin.dy + row * gdy;
       final xShift = row.isOdd ? gdx / 2 : 0.0;
       for (int col = startCol; col <= endCol; col++) {
         final x = origin.dx + xShift + col * gdx;
         if (x < -gdx || x > size.width + gdx || y < -gdy || y > size.height + gdy) continue;
-        final edgeDist = math.min(math.min(x, size.width - x), math.min(y, size.height - y));
-        final fade = (edgeDist / 64.0).clamp(0.0, 1.0);
-        if (fade <= 0.03) continue;
+        final dist = (Offset(x, y) - center).distance;
+        final radialFade = (1.0 - (dist / maxR)).clamp(0.0, 1.0);
+        if (radialFade <= 0.04) continue;
         canvas.drawPath(
           _roundedHexPath(Offset(x, y), gridR - 1.6, cornerFrac: 0.14),
           Paint()
-            ..color = pal.hexGridStroke.withValues(alpha: pal.hexGridStroke.a * fade)
+            ..color = pal.hexGridStroke.withValues(alpha: pal.hexGridStroke.a * radialFade * 0.65)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = pal.isDark ? 0.75 : 0.90,
+            ..strokeWidth = pal.isDark ? 0.65 : 0.75,
         );
       }
     }
 
-    // 1.5) Sci-Fi MAGI Concentric Radar Calibration Rings & Crosshair Reticle
-    final center = clusters.length == 1 ? clusters.first.anchor : Offset(size.width / 2, size.height / 2);
-    final radarColor = pal.amber.withValues(alpha: pal.isDark ? 0.16 : 0.18);
-    final radarPaint = Paint()
-      ..color = radarColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8;
-    for (final r in [46.0, 82.0, 118.0]) {
-      if (r < math.min(size.width, size.height) * 0.56) {
-        canvas.drawCircle(center, r, radarPaint);
-      }
-    }
-    canvas.drawLine(Offset(10, center.dy), Offset(size.width - 10, center.dy), radarPaint);
-    canvas.drawLine(Offset(center.dx, 8), Offset(center.dx, size.height - 8), radarPaint);
-
-    // Subtle glowing radial conduits from cluster anchor to outer active nodes
+    // Subtle conduits from cluster anchor to outer nodes: active = amber, idle = muted graphite
     for (final cluster in clusters) {
       for (final node in cluster.hexNodes) {
         if ((node.center - cluster.anchor).distance < 6) continue;
@@ -553,29 +540,31 @@ class _EvaHiveCanvasPainter extends CustomPainter {
           cluster.anchor,
           node.center,
           Paint()
-            ..color = (node.cell.busy ? pal.amber : pal.nervRed).withValues(alpha: pal.isDark ? 0.34 : 0.24)
-            ..strokeWidth = node.cell.busy ? 1.4 : 0.9,
+            ..color = node.cell.busy
+                ? pal.amber.withValues(alpha: pal.isDark ? 0.52 : 0.42)
+                : pal.textMuted.withValues(alpha: pal.isDark ? 0.18 : 0.22)
+            ..strokeWidth = node.cell.busy ? 1.35 : 0.85,
         );
       }
     }
 
-    // 2) Outer empty amber slots.
+    // 2) Subtle outer empty hex slots (receded graphite in dark mode).
     for (final cluster in clusters) {
       for (final empty in cluster.emptySlots) {
         final path = _roundedHexPath(empty.center, empty.radius - 2.0, cornerFrac: 0.16);
         canvas.drawPath(
           path,
           Paint()
-            ..color = pal.amber.withValues(alpha: pal.isDark ? 0.24 : 0.34)
+            ..color = pal.textMuted.withValues(alpha: pal.isDark ? 0.14 : 0.20)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.95,
+            ..strokeWidth = 0.8,
         );
         canvas.drawPath(
           path,
           Paint()
             ..color = pal.isDark
-                ? const Color(0xFF232734).withValues(alpha: 0.45)
-                : const Color(0xFFE2E8F0).withValues(alpha: 0.40),
+                ? const Color(0xFF141820).withValues(alpha: 0.36)
+                : const Color(0xFFEBE6DC).withValues(alpha: 0.35),
         );
       }
     }

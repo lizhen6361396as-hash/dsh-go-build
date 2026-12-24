@@ -280,8 +280,6 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 5),
-                    const SizedBox(height: 10, child: CustomPaint(painter: EvaCadillacCanopyPainter())),
                     const SizedBox(height: 6),
 
                     // 2) Dual-Pilot Circular Gauge: 7-segment readout + needle strictly locked to ONE real metric
@@ -359,10 +357,10 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
                                           children: [
                                             EvaSevenSegmentText(
                                               text: readoutText,
-                                              digitHeight: 28,
+                                              digitHeight: 33,
                                               skin: skin,
                                               overrideLitColor: sevenSegColor,
-                                              glowScale: 0.45,
+                                              glowScale: 0.55,
                                               showGhostSegments: false,
                                               semanticsLabel: '${metric.metricZh} $readoutText',
                                             ),
@@ -511,25 +509,17 @@ class _CockpitActionKey extends StatelessWidget {
           borderColor: Colors.white.withValues(alpha: 0.13),
           borderWidth: 0.9,
           topHighlight: Colors.white.withValues(alpha: 0.12),
-          padding: const EdgeInsets.fromLTRB(10, 12, 14, 12),
+          padding: const EdgeInsets.fromLTRB(8, 10, 14, 10),
           child: Row(
             children: [
-              // Glowing entry-plug crimson side bar
-              Container(
-                width: 5.5,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: bladeColor,
-                  borderRadius: BorderRadius.circular(1.5),
-                  boxShadow: [BoxShadow(color: bladeColor.withValues(alpha: 0.55), blurRadius: 8)],
-                ),
-              ),
-              const SizedBox(width: 14),
+              // 45° slanted entry-plug glowing crimson energy bar (1:1 velon-02-dark-cockpit-v5.png)
+              EvaSlantedEnergyBar(color: bladeColor, width: 18, height: 42),
+              const SizedBox(width: 10),
               Text(
                 number,
                 style: TextStyle(
                   fontFamily: 'EvaMatisse',
-                  fontSize: 26,
+                  fontSize: 28,
                   fontWeight: FontWeight.w900,
                   height: 1.0,
                   color: numberColor,
@@ -547,7 +537,7 @@ class _CockpitActionKey extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontFamily: 'EvaMatisse',
-                        fontSize: 18,
+                        fontSize: 18.5,
                         fontWeight: FontWeight.w900,
                         color: Color(0xFFF3F4F6),
                       ),
@@ -567,7 +557,7 @@ class _CockpitActionKey extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, size: 22, color: bladeColor),
+              Icon(Icons.keyboard_double_arrow_right_rounded, size: 22, color: bladeColor),
             ],
           ),
         ),
@@ -684,6 +674,8 @@ class _CockpitCompactSplitKey extends StatelessWidget {
                   Icon(Icons.chevron_right_rounded, size: 18, color: accentColor.withValues(alpha: 0.78)),
                 ],
               ),
+              const SizedBox(height: 6),
+              EvaMicroTickStrip(color: accentColor.withValues(alpha: 0.48), count: 11, height: 3.6),
             ],
           ),
         ),

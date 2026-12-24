@@ -19,8 +19,8 @@ class EvaDevicePower {
     this.isCharging = false,
   });
 
-  final int? level; // 0..100 integer from Android BatteryManager; null when unavailable
-  final bool? isExternalPower; // true when plugged into AC/USB/Wireless (even at 100% full)
+  final int? level;
+  final bool? isExternalPower;
   final bool isCharging;
 
   static const EvaDevicePower unavailable = EvaDevicePower();
@@ -267,6 +267,117 @@ class EvaChamferBox extends StatelessWidget {
   }
 }
 
+/// 45° slanted entry-plug glowing crimson energy edge bar (matches velon-02-dark-cockpit-v5.png).
+class EvaSlantedEnergyBar extends StatelessWidget {
+  const EvaSlantedEnergyBar({
+    super.key,
+    required this.color,
+    this.width = 20,
+    this.height = 42,
+  });
+
+  final Color color;
+  final double width;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      height: height,
+      child: CustomPaint(painter: _EvaSlantedBarPainter(color: color)),
+    );
+  }
+}
+
+class _EvaSlantedBarPainter extends CustomPainter {
+  const _EvaSlantedBarPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final slant = size.width * 0.48;
+    const barW = 7.5;
+    final path = Path()
+      ..moveTo(slant, 0)
+      ..lineTo(slant + barW, 0)
+      ..lineTo(barW, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    // Tight crimson halo
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color.withValues(alpha: 0.45)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.5),
+    );
+    // Solid saturated core
+    canvas.drawPath(path, Paint()..color = color);
+    // Crisp specular edge highlight
+    canvas.drawLine(
+      Offset(slant + 1.5, 1),
+      Offset(1.5, size.height - 1),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.55)
+        ..strokeWidth = 1.0,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _EvaSlantedBarPainter old) => old.color != color;
+}
+
+/// Precision laser-etched micro-tick ruler along bottom of 02/03 tactical keys.
+class EvaMicroTickStrip extends StatelessWidget {
+  const EvaMicroTickStrip({
+    super.key,
+    required this.color,
+    this.count = 10,
+    this.height = 4.2,
+  });
+
+  final Color color;
+  final int count;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: count * 6.8,
+      height: height,
+      child: CustomPaint(painter: _EvaMicroTickPainter(color: color, count: count)),
+    );
+  }
+}
+
+class _EvaMicroTickPainter extends CustomPainter {
+  const _EvaMicroTickPainter({required this.color, required this.count});
+
+  final Color color;
+  final int count;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()..color = color;
+    for (int i = 0; i < count; i++) {
+      final x = i * 6.4;
+      final fade = 1.0 - (i / (count + 2.0)) * 0.55;
+      p.color = color.withValues(alpha: (color.a * fade).clamp(0.0, 1.0));
+      final path = Path()
+        ..moveTo(x + 2.2, 0)
+        ..lineTo(x + 4.4, 0)
+        ..lineTo(x + 2.2, size.height)
+        ..lineTo(x, size.height)
+        ..close();
+      canvas.drawPath(path, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _EvaMicroTickPainter old) => old.color != color || old.count != count;
+}
+
 /// Sleek header action pill (`[1.6dp icon] label`) replacing legacy single-char circles & duplicate '+'.
 class EvaHeaderActionPill extends StatelessWidget {
   const EvaHeaderActionPill({
@@ -348,7 +459,8 @@ class EvaHeaderActionPill extends StatelessWidget {
   }
 }
 
-/// Dual-skin EVA 7-segment CustomPainter (EOE sharp hex-bevel amber & ROE rounded shoulder crimson).
+/// Bold theatrical EVA 7-segment CustomPainter (1:1 faithful to velon-02-dark-cockpit-v5.png).
+/// Thick, dense hex-beveled segments (EOE) & rounded-shoulder segments (ROE) with tight black seams.
 class EvaSevenSegmentText extends StatelessWidget {
   const EvaSevenSegmentText({
     super.key,
@@ -370,17 +482,17 @@ class EvaSevenSegmentText extends StatelessWidget {
   final String? semanticsLabel;
 
   double _estimateWidth() {
-    final dw = digitHeight * 0.56;
-    final gap = digitHeight * 0.13;
+    final dw = digitHeight * 0.62;
+    final gap = digitHeight * 0.115;
     double w = 0;
     for (int i = 0; i < text.length; i++) {
       final ch = text[i];
       if (ch == ':' || ch == '.') {
-        w += digitHeight * 0.20;
-      } else if (ch == ' ') {
         w += digitHeight * 0.22;
+      } else if (ch == ' ') {
+        w += digitHeight * 0.20;
       } else if (ch == '%') {
-        w += digitHeight * 0.42;
+        w += digitHeight * 0.44;
       } else {
         w += dw;
       }
@@ -392,7 +504,7 @@ class EvaSevenSegmentText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lit = overrideLitColor ??
-        (skin == EvaClockSkin.roe ? const Color(0xFFFF2345) : const Color(0xFFFFB32B));
+        (skin == EvaClockSkin.roe ? const Color(0xFFFF2345) : const Color(0xFFFFA81B));
     final width = _estimateWidth();
     return Semantics(
       label: semanticsLabel ?? text,
@@ -445,9 +557,30 @@ class _EvaSevenSegPainter extends CustomPainter {
     '—': 64,
   };
 
-  Path _hSeg(double x, double y, double len, double t, {required bool isRoe}) {
-    final h = t * 0.5;
-    final cut = isRoe ? h * 0.72 : h * 1.05;
+  /// Outer horizontal bar (A top / D bottom): flat outer edge, crisp 45° beveled inner corners
+  Path _outerHSeg(double x, double y, double len, double t, {required bool isTop, required bool isRoe}) {
+    final bevel = t * (isRoe ? 0.65 : 0.92);
+    if (isTop) {
+      return Path()
+        ..moveTo(x, y)
+        ..lineTo(x + len, y)
+        ..lineTo(x + len - bevel, y + t)
+        ..lineTo(x + bevel, y + t)
+        ..close();
+    } else {
+      return Path()
+        ..moveTo(x + bevel, y - t)
+        ..lineTo(x + len - bevel, y - t)
+        ..lineTo(x + len, y)
+        ..lineTo(x, y)
+        ..close();
+    }
+  }
+
+  /// Middle hexagonal bar (G)
+  Path _midHSeg(double x, double y, double len, double t, {required bool isRoe}) {
+    final h = t * 0.48;
+    final cut = h * (isRoe ? 0.72 : 1.0);
     return Path()
       ..moveTo(x + cut, y - h)
       ..lineTo(x + len - cut, y - h)
@@ -458,33 +591,47 @@ class _EvaSevenSegPainter extends CustomPainter {
       ..close();
   }
 
-  Path _vSeg(double x, double y, double len, double t, {required bool isRoe}) {
-    final h = t * 0.5;
-    final cut = isRoe ? h * 0.72 : h * 1.05;
-    return Path()
-      ..moveTo(x, y)
-      ..lineTo(x + h, y + cut)
-      ..lineTo(x + h, y + len - cut)
-      ..lineTo(x, y + len)
-      ..lineTo(x - h, y + len - cut)
-      ..lineTo(x - h, y + cut)
-      ..close();
+  /// Vertical bar (F/E left, B/C right): flat outer vertical face, 45° beveled inner face
+  Path _vSeg(double x, double y, double len, double t, {required bool isLeft, required bool isRoe}) {
+    final bevel = t * (isRoe ? 0.65 : 0.92);
+    if (isLeft) {
+      return Path()
+        ..moveTo(x, y)
+        ..lineTo(x + t, y + bevel)
+        ..lineTo(x + t, y + len - bevel)
+        ..lineTo(x, y + len)
+        ..close();
+    } else {
+      return Path()
+        ..moveTo(x, y)
+        ..lineTo(x, y + len)
+        ..lineTo(x - t, y + len - bevel)
+        ..lineTo(x - t, y + bevel)
+        ..close();
+    }
   }
 
   List<Path> _digitPaths(double ox, double w, double h) {
     final isRoe = skin == EvaClockSkin.roe;
-    final t = h * (isRoe ? 0.145 : 0.13);
-    final gap = t * 0.24;
-    final halfT = t * 0.5;
+    // Bold theatrical EVA stroke thickness (0.205*h) + razor-tight black seams (0.09*t)
+    final t = h * (isRoe ? 0.215 : 0.202);
+    final gap = math.max(1.1, t * 0.14);
     final midY = h * 0.5;
     return [
-      _hSeg(ox + halfT + gap, halfT, w - t - gap * 2, t, isRoe: isRoe),
-      _vSeg(ox + w - halfT, halfT + gap, midY - halfT - gap * 2, t, isRoe: isRoe),
-      _vSeg(ox + w - halfT, midY + gap, h - midY - halfT - gap * 2, t, isRoe: isRoe),
-      _hSeg(ox + halfT + gap, h - halfT, w - t - gap * 2, t, isRoe: isRoe),
-      _vSeg(ox + halfT, midY + gap, h - midY - halfT - gap * 2, t, isRoe: isRoe),
-      _vSeg(ox + halfT, halfT + gap, midY - halfT - gap * 2, t, isRoe: isRoe),
-      _hSeg(ox + halfT + gap, midY, w - t - gap * 2, t, isRoe: isRoe),
+      // A (top)
+      _outerHSeg(ox + gap, 0, w - gap * 2, t, isTop: true, isRoe: isRoe),
+      // B (top-right)
+      _vSeg(ox + w, gap, midY - gap * 1.4, t, isLeft: false, isRoe: isRoe),
+      // C (bottom-right)
+      _vSeg(ox + w, midY + gap * 0.4, h - midY - gap * 1.4, t, isLeft: false, isRoe: isRoe),
+      // D (bottom)
+      _outerHSeg(ox + gap, h, w - gap * 2, t, isTop: false, isRoe: isRoe),
+      // E (bottom-left)
+      _vSeg(ox, midY + gap * 0.4, h - midY - gap * 1.4, t, isLeft: true, isRoe: isRoe),
+      // F (top-left)
+      _vSeg(ox, gap, midY - gap * 1.4, t, isLeft: true, isRoe: isRoe),
+      // G (middle)
+      _midHSeg(ox + t * 0.28, midY, w - t * 0.56, t * 0.96, isRoe: isRoe),
     ];
   }
 
@@ -493,14 +640,14 @@ class _EvaSevenSegPainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = litColor.withValues(alpha: (0.14 * glowScale).clamp(0.0, 0.35))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4.5 * glowScale),
+          ..color = litColor.withValues(alpha: (0.20 * glowScale).clamp(0.0, 0.42))
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5.5 * glowScale),
       );
       canvas.drawPath(
         path,
         Paint()
-          ..color = litColor.withValues(alpha: (0.34 * glowScale).clamp(0.0, 0.65))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.4 * glowScale),
+          ..color = litColor.withValues(alpha: (0.44 * glowScale).clamp(0.0, 0.72))
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.8 * glowScale),
       );
     }
     canvas.drawPath(path, Paint()..color = litColor);
@@ -509,43 +656,43 @@ class _EvaSevenSegPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final h = size.height;
-    final dw = h * 0.56;
-    final charGap = h * 0.13;
-    final ghostPaint = Paint()..color = litColor.withValues(alpha: 0.055);
+    final dw = h * 0.62;
+    final charGap = h * 0.115;
+    final ghostPaint = Paint()..color = litColor.withValues(alpha: 0.05);
     double x = 0;
 
     for (int i = 0; i < text.length; i++) {
       final ch = text[i];
       if (ch == ':') {
-        final cw = h * 0.20;
-        final dot = h * 0.11;
+        final cw = h * 0.22;
+        final dot = h * 0.155;
         final cx = x + cw * 0.5;
-        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.32), width: dot, height: dot)));
-        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.68), width: dot, height: dot)));
+        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.30), width: dot, height: dot)));
+        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.70), width: dot, height: dot)));
         x += cw + charGap;
       } else if (ch == '.') {
-        final cw = h * 0.20;
-        final dot = h * 0.12;
+        final cw = h * 0.22;
+        final dot = h * 0.16;
         final cx = x + cw * 0.5;
-        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h - dot * 0.6), width: dot, height: dot)));
+        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h - dot * 0.55), width: dot, height: dot)));
         x += cw + charGap;
       } else if (ch == ' ') {
-        x += h * 0.22 + charGap;
+        x += h * 0.20 + charGap;
       } else if (ch == '%') {
-        final cw = h * 0.42;
+        final cw = h * 0.44;
         final tp = TextPainter(
           text: TextSpan(
             text: '%',
             style: TextStyle(
-              color: litColor.withValues(alpha: 0.92),
-              fontSize: h * 0.46,
+              color: const Color(0xFFFFB32B),
+              fontSize: h * 0.48,
               fontWeight: FontWeight.w800,
               fontFamily: 'JetBrainsMono',
             ),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        tp.paint(canvas, Offset(x + 1, h - tp.height - 1));
+        tp.paint(canvas, Offset(x + 2, h - tp.height - 1));
         x += cw + charGap;
       } else {
         final mask = _masks[ch] ?? 0;
@@ -571,7 +718,7 @@ class _EvaSevenSegPainter extends CustomPainter {
       old.showGhost != showGhost;
 }
 
-/// Dark cockpit borderless OLED Activity Limit 24H clock strip.
+/// Dark cockpit borderless OLED Activity Limit 24H clock strip (1:1 faithful to velon-02-dark-cockpit-v5.png).
 class EvaActivityClockStrip extends StatefulWidget {
   const EvaActivityClockStrip({
     super.key,
@@ -613,7 +760,7 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
   @override
   Widget build(BuildContext context) {
     final isRoe = widget.skin == EvaClockSkin.roe;
-    final accent = isRoe ? const Color(0xFFFF2345) : const Color(0xFFFFB32B);
+    final accent = isRoe ? const Color(0xFFFF2345) : const Color(0xFFFFA81B);
     final tickColor = isRoe ? Colors.white.withValues(alpha: 0.78) : const Color(0xFF7DD3FC);
     final externalOn = widget.isExternalPower == true;
     final hm = '${_two(_now.hour)}:${_two(_now.minute)}';
@@ -628,25 +775,25 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
       child: Container(
         decoration: isRoe
             ? BoxDecoration(
-                color: const Color(0xFF151331).withValues(alpha: 0.72),
+                color: const Color(0xFF151331).withValues(alpha: 0.76),
                 borderRadius: BorderRadius.circular(8),
               )
             : null,
         child: CustomPaint(
           painter: _EvaClockShoulderPainter(accent: accent, tickColor: tickColor),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 2, 6),
+            padding: const EdgeInsets.fromLTRB(10, 7, 0, 4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  flex: 73,
+                  flex: 72,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.only(left: 10, bottom: 5),
+                        padding: const EdgeInsets.only(left: 12, bottom: 6),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -654,19 +801,19 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
                               '活動限界',
                               style: TextStyle(
                                 fontFamily: 'EvaMatisse',
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
                                 letterSpacing: 1.0,
-                                color: isRoe ? Colors.white.withValues(alpha: 0.90) : accent,
+                                color: isRoe ? Colors.white.withValues(alpha: 0.92) : accent,
                               ),
                             ),
                             Text(
                               '  /  24H',
                               style: TextStyle(
                                 fontFamily: 'JetBrainsMono',
-                                fontSize: 10.2,
+                                fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
-                                color: (isRoe ? Colors.white : accent).withValues(alpha: 0.72),
+                                color: (isRoe ? Colors.white : accent).withValues(alpha: 0.76),
                               ),
                             ),
                           ],
@@ -680,18 +827,18 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
                           children: [
                             EvaSevenSegmentText(
                               text: hm,
-                              digitHeight: 46,
+                              digitHeight: 54,
                               skin: widget.skin,
-                              glowScale: 0.95,
+                              glowScale: 1.0,
                               semanticsLabel: '当前时间 $hm$ss',
                             ),
                             Padding(
-                              padding: const EdgeInsets.only(left: 2, bottom: 1),
+                              padding: const EdgeInsets.only(left: 3, bottom: 1),
                               child: EvaSevenSegmentText(
                                 text: ss,
-                                digitHeight: 28,
+                                digitHeight: 34,
                                 skin: widget.skin,
-                                glowScale: 0.85,
+                                glowScale: 0.9,
                               ),
                             ),
                           ],
@@ -702,12 +849,12 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  flex: 27,
+                  flex: 28,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _PowerStatusCell(zh: '内部', en: 'INTERNAL', active: !externalOn, skin: widget.skin),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 5),
                       _PowerStatusCell(zh: '外部', en: 'EXTERNAL', active: externalOn, skin: widget.skin),
                     ],
                   ),
@@ -730,32 +877,32 @@ class _EvaClockShoulderPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final shoulder = Path()
-      ..moveTo(0, 26)
-      ..lineTo(13, 4)
-      ..lineTo(17, 4)
-      ..lineTo(4, 26)
+      ..moveTo(0, 28)
+      ..lineTo(14, 3)
+      ..lineTo(19, 3)
+      ..lineTo(5, 28)
       ..close();
-    canvas.drawPath(shoulder, Paint()..color = accent.withValues(alpha: 0.88));
+    canvas.drawPath(shoulder, Paint()..color = accent.withValues(alpha: 0.92));
 
     final linePaint = Paint()
       ..shader = LinearGradient(
         colors: [
-          accent.withValues(alpha: 0.78),
-          accent.withValues(alpha: 0.26),
+          accent.withValues(alpha: 0.85),
+          accent.withValues(alpha: 0.28),
           accent.withValues(alpha: 0.0),
         ],
-        stops: const [0.0, 0.55, 1.0],
-      ).createShader(Rect.fromLTWH(15, 0, size.width * 0.66, 8))
-      ..strokeWidth = 1.2
+        stops: const [0.0, 0.56, 1.0],
+      ).createShader(Rect.fromLTWH(16, 0, size.width * 0.66, 8))
+      ..strokeWidth = 1.3
       ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(15, 4.5), Offset(size.width * 0.68, 4.5), linePaint);
+    canvas.drawLine(Offset(16, 3.8), Offset(size.width * 0.68, 3.8), linePaint);
 
     final tickPaint = Paint()
-      ..color = tickColor.withValues(alpha: 0.78)
-      ..strokeWidth = 1.1;
+      ..color = tickColor.withValues(alpha: 0.82)
+      ..strokeWidth = 1.15;
     for (final rx in [size.width * 0.34, size.width * 0.56]) {
-      canvas.drawLine(Offset(rx, 2.0), Offset(rx, 7.2), tickPaint);
-      canvas.drawLine(Offset(rx + 3.2, 2.0), Offset(rx + 3.2, 7.2), tickPaint);
+      canvas.drawLine(Offset(rx, 1.5), Offset(rx, 6.8), tickPaint);
+      canvas.drawLine(Offset(rx + 3.2, 1.5), Offset(rx + 3.2, 6.8), tickPaint);
     }
   }
 
@@ -781,23 +928,23 @@ class _PowerStatusCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final isRoe = skin == EvaClockSkin.roe;
     final litBorder = isRoe
-        ? const Color(0xFFDCEEFF).withValues(alpha: 0.80)
-        : const Color(0xFFFFB32B).withValues(alpha: 0.72);
+        ? const Color(0xFFDCEEFF).withValues(alpha: 0.85)
+        : const Color(0xFFFFA81B).withValues(alpha: 0.80);
     final dimBorder = Colors.white.withValues(alpha: 0.08);
     final bg = active
         ? (isRoe
-            ? const Color(0xFFDCEEFF).withValues(alpha: 0.92)
-            : const Color(0xFFFFB32B).withValues(alpha: 0.12))
+            ? const Color(0xFFDCEEFF).withValues(alpha: 0.94)
+            : const Color(0xFFFFA81B).withValues(alpha: 0.14))
         : Colors.transparent;
     final fg = active
         ? (isRoe ? const Color(0xFFFF2345) : const Color(0xFFFFB32B))
-        : Colors.white.withValues(alpha: 0.18);
+        : Colors.white.withValues(alpha: 0.16);
 
     return Container(
-      height: 31,
+      height: 36,
       decoration: BoxDecoration(
         color: bg,
-        border: Border.all(color: active ? litBorder : dimBorder, width: active ? 1.0 : 0.7),
+        border: Border.all(color: active ? litBorder : dimBorder, width: active ? 1.15 : 0.7),
         borderRadius: BorderRadius.circular(3),
       ),
       child: Row(
@@ -808,16 +955,23 @@ class _PowerStatusCell extends StatelessWidget {
               children: [
                 Text(
                   zh,
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, height: 1.05, color: fg),
+                  style: TextStyle(
+                    fontFamily: 'EvaMatisse',
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w900,
+                    height: 1.0,
+                    color: fg,
+                  ),
                 ),
+                const SizedBox(height: 1),
                 Text(
                   en,
                   style: TextStyle(
                     fontFamily: 'JetBrainsMono',
-                    fontSize: 7.0,
+                    fontSize: 7.4,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.3,
-                    color: fg.withValues(alpha: active ? 0.85 : 0.65),
+                    color: fg.withValues(alpha: active ? 0.88 : 0.65),
                   ),
                 ),
               ],
@@ -825,11 +979,11 @@ class _PowerStatusCell extends StatelessWidget {
           ),
           if (active)
             SizedBox(
-              width: 13,
+              width: 15,
               height: double.infinity,
               child: CustomPaint(
                 painter: _HazardEndStripPainter(
-                  stripeColor: isRoe ? const Color(0xFFFF2345) : const Color(0xFFD92418),
+                  stripeColor: isRoe ? const Color(0xFFFF2345) : const Color(0xFFE02418),
                   bgColor: isRoe ? const Color(0xFF151331) : const Color(0xFF06080C),
                 ),
               ),
@@ -852,13 +1006,13 @@ class _HazardEndStripPainter extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, Paint()..color = bgColor);
     final p = Paint()..color = stripeColor;
-    const w = 4.2;
+    const w = 4.6;
     for (double y = -size.width; y < size.height + size.width; y += w * 2) {
       final path = Path()
-        ..moveTo(0, y + size.width * 0.7)
+        ..moveTo(0, y + size.width * 0.72)
         ..lineTo(size.width, y)
         ..lineTo(size.width, y + w)
-        ..lineTo(0, y + size.width * 0.7 + w)
+        ..lineTo(0, y + size.width * 0.72 + w)
         ..close();
       canvas.drawPath(path, p);
     }
@@ -925,7 +1079,7 @@ class _EvaClockExpandedSheetState extends State<EvaClockExpandedSheet> {
   @override
   Widget build(BuildContext context) {
     final isRoe = _skin == EvaClockSkin.roe;
-    final accent = isRoe ? const Color(0xFFFF2345) : const Color(0xFFFFB32B);
+    final accent = isRoe ? const Color(0xFFFF2345) : const Color(0xFFFFA81B);
     final externalOn = widget.isExternalPower == true;
 
     String mainDigits;
@@ -974,7 +1128,7 @@ class _EvaClockExpandedSheetState extends State<EvaClockExpandedSheet> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Expanded(
-                      flex: 74,
+                      flex: 72,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.end,
@@ -988,7 +1142,7 @@ class _EvaClockExpandedSheetState extends State<EvaClockExpandedSheet> {
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.8,
-                                color: (isRoe ? Colors.white : accent).withValues(alpha: 0.85),
+                                color: (isRoe ? Colors.white : accent).withValues(alpha: 0.88),
                               ),
                             ),
                           ),
@@ -998,10 +1152,10 @@ class _EvaClockExpandedSheetState extends State<EvaClockExpandedSheet> {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                EvaSevenSegmentText(text: mainDigits, digitHeight: 54, skin: _skin, glowScale: 1.0),
+                                EvaSevenSegmentText(text: mainDigits, digitHeight: 58, skin: _skin, glowScale: 1.0),
                                 Padding(
                                   padding: const EdgeInsets.only(left: 3, bottom: 1),
-                                  child: EvaSevenSegmentText(text: tailDigits, digitHeight: 34, skin: _skin, glowScale: 0.9),
+                                  child: EvaSevenSegmentText(text: tailDigits, digitHeight: 36, skin: _skin, glowScale: 0.9),
                                 ),
                               ],
                             ),
@@ -1011,7 +1165,7 @@ class _EvaClockExpandedSheetState extends State<EvaClockExpandedSheet> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      flex: 26,
+                      flex: 28,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [

@@ -297,8 +297,6 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                 eventCount: model.events.length,
                 busyCount: busyCount,
                 pal: pal,
-                cardFill: cardFill,
-                cardBorder: cardBorder,
               ),
             ],
 
@@ -392,65 +390,47 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                   ),
                 ),
 
-            // 5) Live Cross-Room Activity Stream (clean soft rounded editorial card)
+            // 5) Borderless Live Cross-Room Activity Stream (1:1 Unit-03 / velon-06a/06b frameless feed)
             if (recentEvents.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                '实时跨群动态',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: pal.textPrimary),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: cardFill,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: cardBorder, width: 0.9),
-                ),
-                child: Column(
-                  children: [
-                    for (int i = 0; i < recentEvents.length; i++) ...[
-                      if (i > 0) Divider(height: 14, color: pal.cardBorder),
-                      InkWell(
-                        onTap: recentEvents[i].room == null ? null : () => _openRoom(recentEvents[i].room!),
+              const SizedBox(height: 10),
+              Column(
+                children: [
+                  for (int i = 0; i < recentEvents.length; i++) ...[
+                    if (i > 0)
+                      Divider(
+                        height: 12,
+                        indent: 34,
+                        color: pal.cardBorder.withValues(alpha: isDark ? 0.55 : 0.65),
+                      ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: recentEvents[i].room == null ? null : () => _openRoom(recentEvents[i].room!),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             EvaModelBrandIcon(
                               kind: model.cells[recentEvents[i].from]?.agent ?? recentEvents[i].from,
-                              size: 22,
-                              showBg: false,
+                              size: 24,
+                              showBg: true,
                               isDark: isDark,
                             ),
-                            const SizedBox(width: 9),
+                            const SizedBox(width: 10),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    model.cells[recentEvents[i].from]?.name ?? recentEvents[i].from,
-                                    style: TextStyle(
-                                      fontSize: 12.2,
-                                      fontWeight: FontWeight.w600,
-                                      color: pal.textPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    recentEvents[i].headline,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 12, height: 1.38, color: pal.textSecondary),
-                                  ),
-                                ],
+                              child: Text(
+                                '${model.cells[recentEvents[i].from]?.name ?? recentEvents[i].from} · ${recentEvents[i].headline}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12.6, height: 1.35, color: pal.textPrimary),
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
+                    ),
                   ],
-                ),
+                ],
               ),
             ],
           ],
@@ -460,41 +440,32 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
   }
 }
 
+/// Frameless 1-hour amber-to-vermilion activity sparkline (1:1 velon-06a-hive-light-v2 / 06b-dark-v3).
 class _HiveActivityPulseStrip extends StatelessWidget {
   const _HiveActivityPulseStrip({
     required this.eventCount,
     required this.busyCount,
     required this.pal,
-    required this.cardFill,
-    required this.cardBorder,
   });
 
   final int eventCount;
   final int busyCount;
   final EvaHivePalette pal;
-  final Color cardFill;
-  final Color cardBorder;
 
   @override
   Widget build(BuildContext context) {
-    const heights = [0.28, 0.42, 0.35, 0.65, 0.50, 0.82, 0.70, 0.45, 0.90, 0.60, 0.52, 0.78];
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: cardFill,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: cardBorder, width: 0.8),
-      ),
+    const heights = [
+      0.24, 0.44, 0.80, 0.36, 0.48, 0.22, 0.34, 0.30, 0.62, 0.34, 0.28,
+      0.40, 0.46, 0.30, 0.78, 0.42, 0.34, 0.56, 0.42, 0.50, 0.66, 0.92,
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(
-            '最近 1 小时活跃脉冲',
-            style: TextStyle(fontSize: 11.2, color: pal.textSecondary),
-          ),
-          const SizedBox(width: 10),
           Expanded(
             child: SizedBox(
-              height: 18,
+              height: 26,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -502,13 +473,13 @@ class _HiveActivityPulseStrip extends StatelessWidget {
                     if (i > 0) const SizedBox(width: 3),
                     Expanded(
                       child: FractionallySizedBox(
-                        heightFactor: (eventCount == 0 && busyCount == 0) ? 0.22 : heights[i],
+                        heightFactor: (eventCount == 0 && busyCount == 0) ? (heights[i] * 0.45) : heights[i],
                         child: Container(
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(2),
-                            color: i >= heights.length - 3 && busyCount > 0
-                                ? pal.accent
-                                : pal.amber.withValues(alpha: pal.isDark ? 0.72 : 0.65),
+                            borderRadius: BorderRadius.circular(2.5),
+                            color: i >= heights.length - 4
+                                ? pal.accent.withValues(alpha: pal.isDark ? 0.88 : 0.78)
+                                : pal.amber.withValues(alpha: pal.isDark ? 0.84 : 0.74),
                           ),
                         ),
                       ),
@@ -520,13 +491,8 @@ class _HiveActivityPulseStrip extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Text(
-            '$eventCount 条',
-            style: TextStyle(
-              fontFamily: 'JetBrainsMono',
-              fontSize: 10.8,
-              fontWeight: FontWeight.w700,
-              color: pal.amber,
-            ),
+            '最近 1 小时',
+            style: TextStyle(fontSize: 11.2, color: pal.textMuted),
           ),
         ],
       ),
@@ -567,8 +533,8 @@ class _HiveRoomCard extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(15),
           side: BorderSide(
-            color: hasQuestion ? pal.nervRed.withValues(alpha: 0.55) : cardBorder,
-            width: hasQuestion ? 1.1 : 0.9,
+            color: hasQuestion ? pal.nervRed.withValues(alpha: pal.isDark ? 0.26 : 0.22) : cardBorder,
+            width: 0.85,
           ),
         ),
         clipBehavior: Clip.antiAlias,
