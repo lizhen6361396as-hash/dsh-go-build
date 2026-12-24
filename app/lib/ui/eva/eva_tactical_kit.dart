@@ -172,6 +172,8 @@ class _EvaChamferBorderPainter extends CustomPainter {
     this.borderWidth = 1.0,
     this.topHighlight,
     this.innerBevelColor,
+    this.bottomLipColor,
+    this.sheenColor,
     this.shadows,
   });
 
@@ -185,6 +187,8 @@ class _EvaChamferBorderPainter extends CustomPainter {
   final double borderWidth;
   final Color? topHighlight;
   final Color? innerBevelColor;
+  final Color? bottomLipColor;
+  final Color? sheenColor;
   final List<BoxShadow>? shadows;
 
   @override
@@ -201,17 +205,43 @@ class _EvaChamferBorderPainter extends CustomPainter {
         canvas.restore();
       }
     }
+    // Simulated 3D machined thickness lip underneath the keycap
+    if (bottomLipColor != null) {
+      canvas.save();
+      canvas.translate(0, 2.2);
+      canvas.drawPath(path, Paint()..color = bottomLipColor!);
+      canvas.restore();
+    }
+    // Diagonal brushed-metal / glazed-ceramic sheen across face
+    if (sheenColor != null) {
+      canvas.save();
+      canvas.clipPath(path);
+      final sheenPaint = Paint()
+        ..shader = LinearGradient(
+          begin: const Alignment(-0.85, -1.0),
+          end: const Alignment(0.75, 1.0),
+          colors: [
+            Colors.transparent,
+            sheenColor!.withValues(alpha: sheenColor!.a * 0.45),
+            sheenColor!,
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.24, 0.40, 0.72],
+        ).createShader(Offset.zero & size);
+      canvas.drawRect(Offset.zero & size, sheenPaint);
+      canvas.restore();
+    }
     if (innerBevelColor != null) {
       canvas.save();
-      const inset = 1.6;
-      if (size.width > inset * 2 + 4 && size.height > inset * 2 + 4) {
+      const inset = 2.4;
+      if (size.width > inset * 2 + 6 && size.height > inset * 2 + 6) {
         canvas.translate(inset, inset);
         final innerPath = buildEvaChamferPath(
           Size(size.width - inset * 2, size.height - inset * 2),
-          tl: math.max(0, tl - 1.2),
-          tr: math.max(0, tr - 1.2),
-          br: math.max(0, br - 1.2),
-          bl: math.max(0, bl - 1.2),
+          tl: math.max(0, tl - 1.8),
+          tr: math.max(0, tr - 1.8),
+          br: math.max(0, br - 1.8),
+          bl: math.max(0, bl - 1.8),
           leftSlant: leftSlant,
         );
         canvas.drawPath(
@@ -240,17 +270,17 @@ class _EvaChamferBorderPainter extends CustomPainter {
       final x1 = size.width - tr - 2;
       if (x1 > x0) {
         canvas.drawLine(
-          Offset(x0, 0.9),
-          Offset(x1, 0.9),
+          Offset(x0, 1.0),
+          Offset(x1, 1.0),
           Paint()
             ..shader = LinearGradient(
               colors: [
-                topHighlight!.withValues(alpha: topHighlight!.a * 0.35),
+                topHighlight!.withValues(alpha: topHighlight!.a * 0.22),
                 topHighlight!,
-                topHighlight!.withValues(alpha: topHighlight!.a * 0.35),
+                topHighlight!.withValues(alpha: topHighlight!.a * 0.22),
               ],
             ).createShader(Rect.fromLTRB(x0, 0, x1, 2))
-            ..strokeWidth = 1.05,
+            ..strokeWidth = 1.2,
         );
       }
     }
@@ -267,11 +297,13 @@ class _EvaChamferBorderPainter extends CustomPainter {
       old.borderGradient != borderGradient ||
       old.borderWidth != borderWidth ||
       old.topHighlight != topHighlight ||
-      old.innerBevelColor != innerBevelColor;
+      old.innerBevelColor != innerBevelColor ||
+      old.bottomLipColor != bottomLipColor ||
+      old.sheenColor != sheenColor;
 }
 
-/// Sculpted 45° beveled hardware surface used across EVA homepage keys and dock
-/// (supports metallic/porcelain surface gradients, specular bevel rims, and recessed inner chamfers).
+/// Sculpted 45° CNC-machined hardware surface used across EVA homepage keys and dock
+/// (supports 3D bottom thickness lip, brushed sheen, specular bevel rims, and recessed inner chamfers).
 class EvaChamferBox extends StatelessWidget {
   const EvaChamferBox({
     super.key,
@@ -283,6 +315,8 @@ class EvaChamferBox extends StatelessWidget {
     this.borderWidth = 1.0,
     this.topHighlight,
     this.innerBevelColor,
+    this.bottomLipColor,
+    this.sheenColor,
     this.shadows,
     this.padding,
     this.tl = 10,
@@ -303,6 +337,8 @@ class EvaChamferBox extends StatelessWidget {
     this.borderWidth = 1.0,
     this.topHighlight,
     this.innerBevelColor,
+    this.bottomLipColor,
+    this.sheenColor,
     this.shadows,
     this.padding,
   })  : tl = cut,
@@ -319,6 +355,8 @@ class EvaChamferBox extends StatelessWidget {
   final double borderWidth;
   final Color? topHighlight;
   final Color? innerBevelColor;
+  final Color? bottomLipColor;
+  final Color? sheenColor;
   final List<BoxShadow>? shadows;
   final EdgeInsetsGeometry? padding;
   final double tl;
@@ -336,6 +374,7 @@ class EvaChamferBox extends StatelessWidget {
         br: br,
         bl: bl,
         leftSlant: leftSlant,
+        bottomLipColor: bottomLipColor,
         shadows: shadows,
       ),
       foregroundPainter: _EvaChamferBorderPainter(
@@ -349,6 +388,7 @@ class EvaChamferBox extends StatelessWidget {
         borderWidth: borderWidth,
         topHighlight: topHighlight,
         innerBevelColor: innerBevelColor,
+        sheenColor: sheenColor,
       ),
       child: ClipPath(
         clipper: EvaChamferClipper(tl: tl, tr: tr, br: br, bl: bl, leftSlant: leftSlant),

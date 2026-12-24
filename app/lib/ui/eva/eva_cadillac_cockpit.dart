@@ -501,121 +501,178 @@ class _CockpitActionKey extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: EvaChamferBox(
-          tl: 4,
-          tr: 14,
-          br: 14,
-          bl: 4,
-          leftSlant: 15,
+          tl: 3,
+          tr: 15,
+          br: 15,
+          bl: 3,
+          leftSlant: 16,
           gradient: const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF1C222E), Color(0xFF0E1219), Color(0xFF090B10)],
+            colors: [Color(0xFF232B3A), Color(0xFF131822), Color(0xFF0A0D13)],
+            stops: [0.0, 0.42, 1.0],
           ),
           borderGradient: const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF6B778C), Color(0xFF2B3242), Color(0xFF475166)],
+            colors: [Color(0xFF8392AC), Color(0xFF333D4F), Color(0xFF566278)],
           ),
-          borderWidth: 1.2,
-          topHighlight: const Color(0xFFDCE6FA).withValues(alpha: 0.42),
-          innerBevelColor: Colors.white.withValues(alpha: 0.08),
+          borderWidth: 1.3,
+          topHighlight: const Color(0xFFEAF1FF).withValues(alpha: 0.56),
+          innerBevelColor: Colors.white.withValues(alpha: 0.11),
+          bottomLipColor: const Color(0xFF05070B),
+          sheenColor: const Color(0xFFB4C8EB).withValues(alpha: 0.08),
           shadows: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.55),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
+              color: Colors.black.withValues(alpha: 0.65),
+              blurRadius: 16,
+              offset: const Offset(0, 7),
             ),
           ],
           padding: EdgeInsets.zero,
-          child: Stack(
-            children: [
-              // Authentic warm crimson bloom radiating right from the glowing entry-plug bar
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: 82,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        colors: [
-                          bladeColor.withValues(alpha: 0.24),
-                          bladeColor.withValues(alpha: 0.05),
-                          Colors.transparent,
-                        ],
+          child: IntrinsicHeight(
+            child: Stack(
+              children: [
+                // Flush-integrated slanted crimson plasma light pipe along the left chamfer (zero awkward gap)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 96,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            bladeColor.withValues(alpha: 0.30),
+                            bladeColor.withValues(alpha: 0.08),
+                            Colors.transparent,
+                          ],
+                          stops: const [0.0, 0.42, 1.0],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 9, 14, 9),
-                child: Row(
-                  children: [
-                    // 45° slanted entry-plug glowing crimson energy bar (1:1 velon-02-dark-cockpit-v5.png)
-                    EvaSlantedEnergyBar(color: bladeColor, width: 22, height: 46),
-                    const SizedBox(width: 10),
-                    Text(
-                      number,
-                      style: TextStyle(
-                        fontFamily: 'EvaMatisse',
-                        fontSize: 31,
-                        fontWeight: FontWeight.w900,
-                        height: 1.0,
-                        color: numberColor,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: 'EvaMatisse',
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
-                              color: Color(0xFFF6F7FA),
-                            ),
-                          ),
-                          const SizedBox(height: 1.5),
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: 'JetBrainsMono',
-                              fontSize: 9.2,
-                              letterSpacing: 0.65,
-                              color: Color(0xFF7B8598),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    EvaMicroTickStrip(
-                      color: const Color(0xFF8A98B0).withValues(alpha: 0.56),
-                      count: 5,
-                      height: 8.5,
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(Icons.keyboard_double_arrow_right_rounded, size: 24, color: bladeColor),
-                  ],
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 24,
+                  child: IgnorePointer(
+                    child: CustomPaint(painter: _FlushLeftPlasmaRailPainter(color: bladeColor)),
+                  ),
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(26, 11, 15, 11),
+                  child: Row(
+                    children: [
+                      Text(
+                        number,
+                        style: TextStyle(
+                          fontFamily: 'EvaMatisse',
+                          fontSize: 31,
+                          fontWeight: FontWeight.w900,
+                          height: 1.0,
+                          color: numberColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'EvaMatisse',
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFFF6F7FA),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'JetBrainsMono',
+                                fontSize: 9.2,
+                                letterSpacing: 0.65,
+                                color: Color(0xFF8893A8),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      EvaMicroTickStrip(
+                        color: const Color(0xFF94A4BF).withValues(alpha: 0.58),
+                        count: 5,
+                        height: 8.5,
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(Icons.keyboard_double_arrow_right_rounded, size: 24, color: bladeColor),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Flush-mounted slanted crimson plasma edge rail aligned 1:1 with EvaChamferBox(leftSlant: 16).
+class _FlushLeftPlasmaRailPainter extends CustomPainter {
+  const _FlushLeftPlasmaRailPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const slant = 16.0;
+    const barW = 7.5;
+    final path = Path()
+      ..moveTo(slant, 0)
+      ..lineTo(slant + barW, 0)
+      ..lineTo(barW, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color.withValues(alpha: 0.65)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7.5),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [const Color(0xFFFF8674), color, const Color(0xFFD00B1E)],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawLine(
+      Offset(slant + 2.0, 2),
+      Offset(2.0, size.height - 2),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.80)
+        ..strokeWidth = 1.3,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _FlushLeftPlasmaRailPainter old) => old.color != color;
 }
 
 class _CockpitCompactSplitKey extends StatelessWidget {
@@ -649,21 +706,24 @@ class _CockpitCompactSplitKey extends StatelessWidget {
           gradient: const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF171D28), Color(0xFF0C1017), Color(0xFF080A0F)],
+            colors: [Color(0xFF202735), Color(0xFF111620), Color(0xFF0A0D13)],
+            stops: [0.0, 0.44, 1.0],
           ),
           borderGradient: const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF5A6578), Color(0xFF262D3B), Color(0xFF3F485A)],
+            colors: [Color(0xFF74829B), Color(0xFF2E3748), Color(0xFF4D586E)],
           ),
-          borderWidth: 1.15,
-          topHighlight: const Color(0xFFD6E2F7).withValues(alpha: 0.34),
-          innerBevelColor: Colors.white.withValues(alpha: 0.06),
+          borderWidth: 1.25,
+          topHighlight: const Color(0xFFE5EEFF).withValues(alpha: 0.48),
+          innerBevelColor: Colors.white.withValues(alpha: 0.09),
+          bottomLipColor: const Color(0xFF04060A),
+          sheenColor: accentColor.withValues(alpha: 0.09),
           shadows: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.48),
-              blurRadius: 12,
-              offset: const Offset(0, 5),
+              color: Colors.black.withValues(alpha: 0.58),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
             ),
           ],
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),

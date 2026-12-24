@@ -57,35 +57,39 @@ class EvaBottomChamferBar extends StatelessWidget {
                   ? const LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0xFF1A202B), Color(0xFF0F131B), Color(0xFF0A0D13)],
+                      colors: [Color(0xFF212836), Color(0xFF121721), Color(0xFF0B0E14)],
                     )
                   : const LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0xFFFDFCF8), Color(0xFFF3EFE6), Color(0xFFEBE6DB)],
+                      colors: [Color(0xFFFFFEFA), Color(0xFFF4F0E6), Color(0xFFE9E3D7)],
                     ),
               borderGradient: isDark
                   ? const LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0xFF647084), Color(0xFF28303E), Color(0xFF444E60)],
+                      colors: [Color(0xFF7B889F), Color(0xFF2E3647), Color(0xFF525D72)],
                     )
                   : const LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [Color(0xFFFFFFFF), Color(0xFFD6D0C4)],
+                      colors: [Color(0xFFFFFFFF), Color(0xFFCBC4B6)],
                     ),
-              borderWidth: isDark ? 1.2 : 1.25,
-              topHighlight: Colors.white.withValues(alpha: isDark ? 0.36 : 0.96),
-              innerBevelColor: Colors.white.withValues(alpha: isDark ? 0.06 : 0.72),
+              borderWidth: isDark ? 1.3 : 1.35,
+              topHighlight: Colors.white.withValues(alpha: isDark ? 0.48 : 1.0),
+              innerBevelColor: Colors.white.withValues(alpha: isDark ? 0.09 : 0.85),
+              bottomLipColor: isDark ? const Color(0xFF04060A) : const Color(0xFFD3CCC0),
+              sheenColor: isDark
+                  ? const Color(0xFFB4C8EB).withValues(alpha: 0.06)
+                  : Colors.white.withValues(alpha: 0.28),
               shadows: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.56 : 0.12),
-                  blurRadius: isDark ? 20 : 18,
+                  color: Colors.black.withValues(alpha: isDark ? 0.62 : 0.14),
+                  blurRadius: isDark ? 22 : 18,
                   offset: const Offset(0, 7),
                 ),
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.06),
+                  color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.06),
                   blurRadius: 4,
                   offset: const Offset(0, 2),
                 ),
@@ -177,23 +181,32 @@ class EvaBottomChamferBar extends StatelessWidget {
                     bl: edgeLeft ? 12 : 9,
                     tr: edgeRight ? 12 : 9,
                     br: edgeRight ? 12 : 9,
-                    leftSlant: isDark && edgeLeft ? 10 : 0,
                     gradient: isDark
                         ? const LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [Color(0xFFF6F2E8), Color(0xFFE6E0D2), Color(0xFFDAD3C3)],
+                            colors: [Color(0xFFEAE5D9), Color(0xFFD5CEBE), Color(0xFFC4BCA9)],
                           )
                         : const LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [Color(0xFF282D37), Color(0xFF15181E), Color(0xFF0E1015)],
+                            colors: [Color(0xFF2C323E), Color(0xFF171B22), Color(0xFF0E1015)],
                           ),
-                    borderColor: isDark
-                        ? Colors.white.withValues(alpha: 0.72)
-                        : Colors.black.withValues(alpha: 0.55),
-                    borderWidth: 0.9,
-                    topHighlight: Colors.white.withValues(alpha: isDark ? 0.9 : 0.22),
+                    borderGradient: isDark
+                        ? const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFFFFFFFF), Color(0xFF9F9888)],
+                          )
+                        : const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFF566074), Color(0xFF090B0E)],
+                          ),
+                    borderWidth: 1.0,
+                    topHighlight: Colors.white.withValues(alpha: isDark ? 0.92 : 0.30),
+                    innerBevelColor: Colors.white.withValues(alpha: isDark ? 0.45 : 0.10),
+                    sheenColor: Colors.white.withValues(alpha: isDark ? 0.22 : 0.08),
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
