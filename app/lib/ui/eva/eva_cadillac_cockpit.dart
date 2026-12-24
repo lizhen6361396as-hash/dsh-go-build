@@ -162,8 +162,8 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
     final targetNeedle = ((metric.percent ?? 0.0) / 100.0).clamp(0.0, 1.0);
     final readoutText = metric.percent == null ? '—' : '${metric.percent!.round()}%';
     final sevenSegColor = skin == EvaClockSkin.roe
-        ? const Color(0xFFFF3A54)
-        : const Color(0xFFFFB22E);
+        ? const Color(0xFFFFE4E8)
+        : const Color(0xFFFFE9C6);
 
     return ColoredBox(
       color: const Color(0xFF06080C),
@@ -357,10 +357,10 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
                                           children: [
                                             EvaSevenSegmentText(
                                               text: readoutText,
-                                              digitHeight: 35,
+                                              digitHeight: 33,
                                               skin: skin,
                                               overrideLitColor: sevenSegColor,
-                                              glowScale: 0.92,
+                                              glowScale: 0.55,
                                               showGhostSegments: false,
                                               semanticsLabel: '${metric.metricZh} $readoutText',
                                             ),

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/agent_backend_state.dart' show agentNewChatCwdProvider;
+import '../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../state/hive_state.dart';
 import '../../state/hosts_state.dart' show activeHostProvider;
 import '../common/expand_reveal.dart';
@@ -42,6 +43,8 @@ class _NewRoomSheet extends ConsumerStatefulWidget {
 
 class _NewRoomSheetState extends ConsumerState<_NewRoomSheet> {
   late final _text = TextEditingController(text: widget.initialText ?? '');
+  final _titleCtrl = TextEditingController();
+  final _duties = <String, String>{};
 
   /// Who joins, in the order they were picked.
   List<_Pick>? _picked;
@@ -63,16 +66,57 @@ class _NewRoomSheetState extends ConsumerState<_NewRoomSheet> {
       context,
       isScrollControlled: true,
       builder: (_) => _ModelChooserSheet(
-        title: zh ? '选择模型' : 'Choose models',
+        title: zh ? '选择模型加入群聊' : 'Choose models',
         variants: choices,
         selected: current,
       ),
     );
     if (chosen == null || !mounted) return;
-    setState(() => _picked = chosen);
+    setState(() {
+      _picked = chosen;
+      if (evaUiBuild) _ensureUniqueLeader(chosen);
+    });
   }
 
-  String _roleOf(_Pick pick) => _roles[_pickKey(pick)] ?? '辅助';
+  /// Ensures Unit-03 rule: exactly 1 unique 统领 among selected members.
+  void _ensureUniqueLeader(List<_Pick> picked) {
+    if (picked.isEmpty) return;
+    final keys = [for (final p in picked) _pickKey(p)];
+    final hasLeader = keys.any((k) => _roles[k] == '统领');
+    if (!hasLeader) {
+      // Prefer Antigravity/Gemini as default 统领 like Unit-03, else first picked
+      final preferred = picked.where((p) {
+        final id = p.agent.id.toLowerCase();
+        return id.contains('agy') || id.contains('gemini') || id.contains('antigravity');
+      }).firstOrNull ?? picked.first;
+      _roles[_pickKey(preferred)] = '统领';
+    }
+    for (final k in keys) {
+      _roles.putIfAbsent(k, () => '干事');
+    }
+  }
+
+  void _setUnit03Role(List<_Pick> picked, _Pick target, String nextRole) {
+    final targetKey = _pickKey(target);
+    if (nextRole == '统领') {
+      for (final p in picked) {
+        final k = _pickKey(p);
+        if (k != targetKey && _roles[k] == '统领') {
+          _roles[k] = '干事';
+        }
+      }
+      _roles[targetKey] = '统领';
+      return;
+    }
+    if (_roles[targetKey] == '统领') {
+      final other = picked.where((p) => _pickKey(p) != targetKey).firstOrNull;
+      if (other == null) return;
+      _roles[_pickKey(other)] = '统领';
+    }
+    _roles[targetKey] = nextRole;
+  }
+
+  String _roleOf(_Pick pick) => _roles[_pickKey(pick)] ?? (evaUiBuild ? '干事' : '辅助');
 
   Future<void> _editRole(_Pick pick) async {
     final l10n = context.l10n, zh = l10n.localeName.startsWith('zh');
@@ -139,6 +183,7 @@ class _NewRoomSheetState extends ConsumerState<_NewRoomSheet> {
   @override
   void dispose() {
     _text.dispose();
+    _titleCtrl.dispose();
     super.dispose();
   }
 
@@ -154,15 +199,27 @@ class _NewRoomSheetState extends ConsumerState<_NewRoomSheet> {
     String name(_Pick pick) => (hostId.isEmpty ? pick.device == home : pick.device.view.id == hostId)
         ? pick.agent.id
         : '${pick.agent.id}@${pick.device.view.id}';
+    final rawTopic = _text.text.trim();
+    final rawTitle = _titleCtrl.text.trim();
+    final initialPrompt = evaUiBuild
+        ? (rawTopic.isNotEmpty
+            ? (rawTitle.isNotEmpty ? '【$rawTitle】$rawTopic' : rawTopic)
+            : (rawTitle.isNotEmpty ? rawTitle : '多模型协作群'))
+        : rawTopic;
+    String fullRole(_Pick pick) {
+      final base = _roleOf(pick);
+      final duty = (_duties[_pickKey(pick)] ?? '').trim();
+      return duty.isEmpty ? base : '$base · $duty';
+    }
     String? room;
     await hiveTry(context, () async {
       room = await home.watch!.openRoom(
-        text: _text.text.trim(),
+        text: initialPrompt,
         agents: picked.map(name).toList(),
         cwd: cwd,
         folders: {if (cwd != null && cwd.isNotEmpty && far.isNotEmpty) far.first.view.id: cwd},
         modes: {for (final pick in picked) name(pick): _modeOf(pick)},
-        roles: {for (final pick in picked) name(pick): _roleOf(pick)},
+        roles: {for (final pick in picked) name(pick): fullRole(pick)},
         each: _each,
         first: _each ? const [] : first.map(name).toList(),
       );
@@ -214,6 +271,321 @@ class _NewRoomSheetState extends ConsumerState<_NewRoomSheet> {
     final starters = chosen.isEmpty ? picked.take(1).toList() : chosen;
     final first = picked.isEmpty ? '' : named(_each ? picked.first : starters.first);
     final along = starters.skip(1).map(named).join(l10n.localeName.startsWith('zh') ? '、' : ', ');
+
+    // In EVA build, use Unit-03's exact Hive room creation mode (群名称 + 协作模式 + 全彩成员胶囊 + 唯一统领职责卡)
+    if (evaUiBuild) {
+      _ensureUniqueLeader(picked);
+      final isDark = theme.brightness == Brightness.dark;
+      final accent = isDark ? const Color(0xFFFFB32B) : const Color(0xFFCB190F);
+      final fillSoft = isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFEBE6DC);
+      final unit03Leader = picked.where((p) => _roleOf(p) == '统领').firstOrNull ?? picked.firstOrNull;
+      final unit03Starters = unit03Leader == null ? const <_Pick>[] : [unit03Leader];
+      final quickPool = modelChoices.take(6).toList();
+      bool isPicked(_Pick cand) => picked.any((p) => same(p, cand));
+      void toggleQuick(_Pick cand) {
+        final next = List<_Pick>.from(picked);
+        if (isPicked(cand)) {
+          if (next.length <= 1) return;
+          next.removeWhere((p) => same(p, cand));
+        } else {
+          next.add(cand);
+        }
+        setState(() {
+          _picked = next;
+          _ensureUniqueLeader(next);
+        });
+      }
+
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: 14 + MediaQuery.viewInsetsOf(context).bottom),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SheetTitleBar('新建协作群'),
+                const SizedBox(height: 6),
+                // 1) Group Name (Unit-03 style)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: fillSoft,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: TextField(
+                    controller: _titleCtrl,
+                    onChanged: (_) => setState(() {}),
+                    style: theme.textTheme.bodyMedium,
+                    decoration: InputDecoration(
+                      hintText: '群名称（如：登录重构、UI 审美评审）',
+                      hintStyle: theme.textTheme.bodyMedium?.copyWith(color: DshColors.of(context).textTertiary),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                // Optional opening instruction (never blocks group creation like old DSH Go)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: fillSoft,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: TextField(
+                    controller: _text,
+                    minLines: 1,
+                    maxLines: 3,
+                    onChanged: (_) => setState(() {}),
+                    style: theme.textTheme.bodyMedium,
+                    decoration: InputDecoration(
+                      hintText: '开场指令 / 议题（选填，留空则直接建群）',
+                      hintStyle: theme.textTheme.bodyMedium?.copyWith(color: DshColors.of(context).textTertiary),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // 2) Unit-03 2-Pill Collaboration Mode
+                Text('协作模式', style: head),
+                const SizedBox(height: 6),
+                Row(
+                  spacing: 8,
+                  children: [
+                    for (final item in const [(false, '分工协作（统领派单）'), (true, '各想各的（并行观点）')])
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => setState(() => _each = item.$1),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: _each == item.$1 ? accent.withValues(alpha: isDark ? 0.22 : 0.12) : fillSoft,
+                              borderRadius: BorderRadius.circular(11),
+                              border: Border.all(
+                                color: _each == item.$1 ? accent.withValues(alpha: 0.60) : Colors.transparent,
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Text(
+                              item.$2,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.2,
+                                fontWeight: _each == item.$1 ? FontWeight.w700 : FontWeight.w500,
+                                color: _each == item.$1 ? accent : scheme.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                // 3) Unit-03 Direct Member Pills + `+ 加模型`
+                Text('群成员（点按勾选）', style: head),
+                const SizedBox(height: 7),
+                Wrap(
+                  key: const ValueKey('new-room-who'),
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: [
+                    for (final cand in quickPool)
+                      GestureDetector(
+                        onTap: () => toggleQuick(cand),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
+                          decoration: BoxDecoration(
+                            color: isPicked(cand) ? accent.withValues(alpha: isDark ? 0.22 : 0.12) : fillSoft,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: isPicked(cand) ? accent.withValues(alpha: 0.55) : Colors.transparent,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 6,
+                            children: [
+                              HiveMark(cand.agent.id, name: cand.agent.label, size: 18),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 145),
+                                child: Text(
+                                  named(cand),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.4,
+                                    fontWeight: isPicked(cand) ? FontWeight.w700 : FontWeight.w500,
+                                    color: isPicked(cand) ? accent : scheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    GestureDetector(
+                      onTap: () => unawaited(_chooseModels(picked, modelChoices)),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
+                        decoration: BoxDecoration(
+                          color: fillSoft,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 4,
+                          children: [
+                            Icon(Icons.add_rounded, size: 16, color: accent),
+                            Text('加模型', style: TextStyle(fontSize: 12.4, fontWeight: FontWeight.w600, color: accent)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                // 4) Unit-03 Member Role & Duty Cards (唯一统领 + 干事/辅助/审查)
+                if (picked.isNotEmpty) ...[
+                  const SizedBox(height: 13),
+                  Text('成员职责（唯一统领负责拆解派单）', style: head),
+                  const SizedBox(height: 7),
+                  for (final pick in picked)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF10151E) : const Color(0xFFFFFEFA),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: _roleOf(pick) == '统领'
+                              ? accent.withValues(alpha: 0.45)
+                              : (isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFF17191E).withValues(alpha: 0.08)),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            spacing: 8,
+                            children: [
+                              HiveMark(pick.agent.id, name: pick.agent.label, size: 22),
+                              Expanded(
+                                child: Text(
+                                  spread ? '${named(pick)} · ${pick.device.name}' : named(pick),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              HiveModeBadge(
+                                key: ValueKey('new-room-mode-${pick.device.view.id}/${pick.agent.id}'),
+                                mode: _modeOf(pick),
+                                memberName: named(pick),
+                                onTap: () => unawaited(_pickMode(pick)),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final opt in const ['统领', '干事', '辅助', '审查'])
+                                GestureDetector(
+                                  onTap: () => setState(() => _setUnit03Role(picked, pick, opt)),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: _roleOf(pick) == opt
+                                          ? accent.withValues(alpha: isDark ? 0.24 : 0.14)
+                                          : fillSoft,
+                                      borderRadius: BorderRadius.circular(9),
+                                      border: Border.all(
+                                        color: _roleOf(pick) == opt ? accent.withValues(alpha: 0.55) : Colors.transparent,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      opt,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: _roleOf(pick) == opt ? FontWeight.w700 : FontWeight.w500,
+                                        color: _roleOf(pick) == opt ? accent : scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 7),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: fillSoft,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: TextField(
+                              onChanged: (v) => _duties[_pickKey(pick)] = v,
+                              style: theme.textTheme.bodySmall,
+                              decoration: InputDecoration(
+                                hintText: _roleOf(pick) == '统领'
+                                    ? '分工说明（选填，默认负责拆解任务与汇总拍板）'
+                                    : '分工说明（选填，如：负责视觉评审 / 写单测）',
+                                hintStyle: theme.textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 6),
+                // 5) Workspace picker
+                Row(
+                  children: [
+                    Text('工作区', style: head),
+                    const SizedBox(width: 10),
+                    HiveKey(
+                      label: cwd == null || cwd.isEmpty ? l10n.hiveNewRoomHome : _folderName(cwd),
+                      leading: const Icon(AppIcons.folder, size: 16),
+                      height: 34,
+                      onTap: () => showWorkspaceSheet(
+                        context,
+                        onManage: () =>
+                            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WorkspacesPage())),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: isDark ? const Color(0xFF14171D) : Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: picked.isEmpty || _opening ? null : () => unawaited(_start(picked, unit03Starters)),
+                  child: Text(
+                    _opening ? '正在拉群…' : '创建协作群',
+                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return SafeArea(
       top: false,

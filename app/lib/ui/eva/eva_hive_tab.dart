@@ -13,6 +13,7 @@ import '../hive/hive_bits.dart' show hiveAgo, hiveEventListed, hiveEventText, ro
 import '../hive/hive_front.dart';
 import '../hive/new_room_sheet.dart';
 import '../hive/room_page.dart';
+import '../remote/agents_page.dart';
 import 'eva_console_widgets.dart';
 import 'eva_hive_canvas.dart';
 import 'eva_liquid_glass.dart';
@@ -50,12 +51,328 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
     unawaited(Navigator.of(context).push(RoomPage.route(roomId)));
   }
 
-  void _onTapCell(HiveCell cell, HiveModel model) {
+  void _onTapCell(HiveCell cell, HiveModel model, EvaHivePalette pal) {
     Feel.tick();
     setState(() => _selectedCellId = cell.id);
-    if (cell.room != null && model.rooms.any((r) => r.id == cell.room)) {
-      _openRoom(cell.room!);
-    }
+    _openNodeDetailSheet(cell, model, pal);
+  }
+
+  /// Unit-03 Node Detail Sheet: tap any hex node to view status, recent 3 messages,
+  /// open room / manage agent, or send a quick message directly ("对 XXX 说…").
+  void _openNodeDetailSheet(HiveCell cell, HiveModel model, EvaHivePalette pal) {
+    final quickCtrl = TextEditingController();
+    final isDark = pal.isDark;
+    final place = model.placeOf(cell) ?? '这台手机';
+    final statusLabel = cell.waiting
+        ? '等你拍板'
+        : cell.busy
+            ? '在忙'
+            : '空闲就绪';
+    final recent = model.events
+        .where((e) => e.from == cell.id || e.to.contains(cell.id))
+        .toList()
+        .reversed
+        .take(3)
+        .toList();
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) => Container(
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF0E131C) : const Color(0xFFFFFEFA),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+            border: Border(top: BorderSide(color: pal.cardBorder, width: 0.9)),
+          ),
+          padding: EdgeInsets.fromLTRB(18, 12, 18, MediaQuery.viewInsetsOf(ctx).bottom + MediaQuery.paddingOf(ctx).bottom + 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: pal.textMuted.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  if (cell.isYou)
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF171D28) : const Color(0xFFF3EFE6),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(Icons.person_outline_rounded, size: 24, color: pal.textPrimary),
+                    )
+                  else
+                    EvaModelBrandIcon(kind: cell.agent, size: 42, showBg: true, isDark: isDark),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          cell.name,
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: pal.textPrimary),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$place · $statusLabel · ${cell.agent}',
+                          style: TextStyle(fontSize: 12, color: pal.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (recent.isEmpty)
+                Text('暂无该节点的近期动态', style: TextStyle(fontSize: 12.2, color: pal.textMuted))
+              else
+                for (final ev in recent)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        EvaModelBrandIcon(
+                          kind: model.who(ev.from)?.agent ?? ev.from,
+                          size: 18,
+                          showBg: false,
+                          isDark: isDark,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            hiveEventText(context.l10n, ev),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.8, color: pal.textPrimary),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(hiveAgo(context.l10n, ev.time, now), style: TextStyle(fontSize: 11, color: pal.textMuted)),
+                      ],
+                    ),
+                  ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (cell.room != null && model.rooms.any((r) => r.id == cell.room))
+                    ActionChip(
+                      avatar: Icon(Icons.forum_outlined, size: 16, color: pal.accent),
+                      label: const Text('进入所在协作群'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _openRoom(cell.room!);
+                      },
+                    ),
+                  ActionChip(
+                    avatar: Icon(Icons.groups_outlined, size: 16, color: pal.amber),
+                    label: const Text('新建协作群'),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      unawaited(_createRoom());
+                    },
+                  ),
+                  ActionChip(
+                    avatar: Icon(Icons.settings_outlined, size: 16, color: pal.textSecondary),
+                    label: const Text('管理 Agent 模型'),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AgentsPage())));
+                    },
+                  ),
+                ],
+              ),
+              if (!cell.isYou) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFEBE6DC),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: TextField(
+                          controller: quickCtrl,
+                          style: TextStyle(fontSize: 13.2, color: pal.textPrimary),
+                          decoration: InputDecoration(
+                            hintText: '对 ${cell.name} 说…',
+                            hintStyle: TextStyle(fontSize: 12.5, color: pal.textMuted),
+                            border: InputBorder.none,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      style: IconButton.styleFrom(
+                        backgroundColor: pal.accent,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                      onPressed: () {
+                        final msg = quickCtrl.text.trim();
+                        Navigator.pop(ctx);
+                        if (msg.isEmpty) return;
+                        unawaited(
+                          showNewRoomSheet(context, initialText: msg).then((roomId) {
+                            if (mounted && roomId != null) _openRoom(roomId);
+                          }),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ).whenComplete(quickCtrl.dispose),
+    );
+  }
+
+  /// Unit-03 Model & Node Hub Sheet (`[模型]` header pill).
+  void _openModelHubSheet(HiveModel model, EvaHivePalette pal) {
+    final isDark = pal.isDark;
+    final nodes = model.cells.values.where((c) => !c.isYou).toList();
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) => Container(
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF0E131C) : const Color(0xFFFFFEFA),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+            border: Border(top: BorderSide(color: pal.cardBorder, width: 0.9)),
+          ),
+          padding: EdgeInsets.fromLTRB(18, 12, 18, MediaQuery.paddingOf(ctx).bottom + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: pal.textMuted.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Text(
+                    '模型节点管理 (${nodes.length})',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: pal.textPrimary),
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AgentsPage())));
+                    },
+                    icon: const Icon(Icons.tune_rounded, size: 16),
+                    label: const Text('配置后端'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (nodes.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Text('暂未检测到在线模型节点，请先启动本机核心或配置 Agent。', style: TextStyle(color: pal.textMuted)),
+                )
+              else
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.45),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: nodes.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, idx) {
+                      final n = nodes[idx];
+                      final place = model.placeOf(n) ?? '这台手机';
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF3EFE6),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Row(
+                          children: [
+                            EvaModelBrandIcon(kind: n.agent, size: 28, showBg: false, isDark: isDark),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(n.name, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: pal.textPrimary)),
+                                  Text('$place · ${n.agent}', style: TextStyle(fontSize: 11.5, color: pal.textSecondary)),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: (n.busy ? pal.amber : pal.nervGreen).withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                n.busy ? '在忙' : '就绪',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: n.busy ? pal.amber : pal.nervGreen,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: pal.accent,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                ),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  unawaited(_createRoom());
+                },
+                icon: const Icon(Icons.groups_rounded, size: 18),
+                label: const Text('新建多模型协作群', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -144,8 +461,8 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                   isDark: isDark,
                   icon: Icons.hub_outlined,
                   label: '模型',
-                  dotColor: busyCount > 0 ? pal.amber : null,
-                  onTap: widget.onOpenDrawer,
+                  dotColor: busyCount > 0 ? pal.amber : pal.nervGreen,
+                  onTap: () => _openModelHubSheet(model, pal),
                 ),
               ],
             ),
@@ -217,7 +534,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
               pal: pal,
               selectedCellId: _selectedCellId,
               enableMotion: eva.effectiveEnableMotion,
-              onTapCell: (cell) => _onTapCell(cell, model),
+              onTapCell: (cell) => _onTapCell(cell, model, pal),
             ),
 
             // 3) Frameless 1-hour Activity Pulse Bar (`最近 1 小时`)

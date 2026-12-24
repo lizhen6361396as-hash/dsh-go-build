@@ -576,8 +576,7 @@ class EvaHeaderActionPill extends StatelessWidget {
   }
 }
 
-/// Bold theatrical EVA 7-segment CustomPainter (1:1 faithful to velon-02-dark-cockpit-v5.png).
-/// Thick, dense hex-beveled segments (EOE) & rounded-shoulder segments (ROE) with tight black seams.
+/// Dual-skin EVA 7-segment CustomPainter (restored exact crisp symmetrical hexagonal 06369d77 geometry).
 class EvaSevenSegmentText extends StatelessWidget {
   const EvaSevenSegmentText({
     super.key,
@@ -599,17 +598,17 @@ class EvaSevenSegmentText extends StatelessWidget {
   final String? semanticsLabel;
 
   double _estimateWidth() {
-    final dw = digitHeight * 0.62;
-    final gap = digitHeight * 0.115;
+    final dw = digitHeight * 0.56;
+    final gap = digitHeight * 0.13;
     double w = 0;
     for (int i = 0; i < text.length; i++) {
       final ch = text[i];
       if (ch == ':' || ch == '.') {
-        w += digitHeight * 0.22;
-      } else if (ch == ' ') {
         w += digitHeight * 0.20;
+      } else if (ch == ' ') {
+        w += digitHeight * 0.22;
       } else if (ch == '%') {
-        w += digitHeight * 0.44;
+        w += digitHeight * 0.42;
       } else {
         w += dw;
       }
@@ -621,7 +620,7 @@ class EvaSevenSegmentText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lit = overrideLitColor ??
-        (skin == EvaClockSkin.roe ? const Color(0xFFFF2345) : const Color(0xFFFFA81B));
+        (skin == EvaClockSkin.roe ? const Color(0xFFFF2345) : const Color(0xFFFFB32B));
     final width = _estimateWidth();
     return Semantics(
       label: semanticsLabel ?? text,
@@ -674,30 +673,9 @@ class _EvaSevenSegPainter extends CustomPainter {
     '—': 64,
   };
 
-  /// Outer horizontal bar (A top / D bottom): flat outer edge, crisp 45° beveled inner corners
-  Path _outerHSeg(double x, double y, double len, double t, {required bool isTop, required bool isRoe}) {
-    final bevel = t * (isRoe ? 0.65 : 0.92);
-    if (isTop) {
-      return Path()
-        ..moveTo(x, y)
-        ..lineTo(x + len, y)
-        ..lineTo(x + len - bevel, y + t)
-        ..lineTo(x + bevel, y + t)
-        ..close();
-    } else {
-      return Path()
-        ..moveTo(x + bevel, y - t)
-        ..lineTo(x + len - bevel, y - t)
-        ..lineTo(x + len, y)
-        ..lineTo(x, y)
-        ..close();
-    }
-  }
-
-  /// Middle hexagonal bar (G)
-  Path _midHSeg(double x, double y, double len, double t, {required bool isRoe}) {
-    final h = t * 0.48;
-    final cut = h * (isRoe ? 0.72 : 1.0);
+  Path _hSeg(double x, double y, double len, double t, {required bool isRoe}) {
+    final h = t * 0.5;
+    final cut = isRoe ? h * 0.72 : h * 1.05;
     return Path()
       ..moveTo(x + cut, y - h)
       ..lineTo(x + len - cut, y - h)
@@ -708,47 +686,33 @@ class _EvaSevenSegPainter extends CustomPainter {
       ..close();
   }
 
-  /// Vertical bar (F/E left, B/C right): flat outer vertical face, 45° beveled inner face
-  Path _vSeg(double x, double y, double len, double t, {required bool isLeft, required bool isRoe}) {
-    final bevel = t * (isRoe ? 0.65 : 0.92);
-    if (isLeft) {
-      return Path()
-        ..moveTo(x, y)
-        ..lineTo(x + t, y + bevel)
-        ..lineTo(x + t, y + len - bevel)
-        ..lineTo(x, y + len)
-        ..close();
-    } else {
-      return Path()
-        ..moveTo(x, y)
-        ..lineTo(x, y + len)
-        ..lineTo(x - t, y + len - bevel)
-        ..lineTo(x - t, y + bevel)
-        ..close();
-    }
+  Path _vSeg(double x, double y, double len, double t, {required bool isRoe}) {
+    final h = t * 0.5;
+    final cut = isRoe ? h * 0.72 : h * 1.05;
+    return Path()
+      ..moveTo(x, y)
+      ..lineTo(x + h, y + cut)
+      ..lineTo(x + h, y + len - cut)
+      ..lineTo(x, y + len)
+      ..lineTo(x - h, y + len - cut)
+      ..lineTo(x - h, y + cut)
+      ..close();
   }
 
   List<Path> _digitPaths(double ox, double w, double h) {
     final isRoe = skin == EvaClockSkin.roe;
-    // Bold theatrical EVA stroke thickness (0.205*h) + razor-tight black seams (0.09*t)
-    final t = h * (isRoe ? 0.215 : 0.202);
-    final gap = math.max(1.1, t * 0.14);
+    final t = h * (isRoe ? 0.145 : 0.13);
+    final gap = t * 0.24;
+    final halfT = t * 0.5;
     final midY = h * 0.5;
     return [
-      // A (top)
-      _outerHSeg(ox + gap, 0, w - gap * 2, t, isTop: true, isRoe: isRoe),
-      // B (top-right)
-      _vSeg(ox + w, gap, midY - gap * 1.4, t, isLeft: false, isRoe: isRoe),
-      // C (bottom-right)
-      _vSeg(ox + w, midY + gap * 0.4, h - midY - gap * 1.4, t, isLeft: false, isRoe: isRoe),
-      // D (bottom)
-      _outerHSeg(ox + gap, h, w - gap * 2, t, isTop: false, isRoe: isRoe),
-      // E (bottom-left)
-      _vSeg(ox, midY + gap * 0.4, h - midY - gap * 1.4, t, isLeft: true, isRoe: isRoe),
-      // F (top-left)
-      _vSeg(ox, gap, midY - gap * 1.4, t, isLeft: true, isRoe: isRoe),
-      // G (middle)
-      _midHSeg(ox + t * 0.28, midY, w - t * 0.56, t * 0.96, isRoe: isRoe),
+      _hSeg(ox + halfT + gap, halfT, w - t - gap * 2, t, isRoe: isRoe),
+      _vSeg(ox + w - halfT, halfT + gap, midY - halfT - gap * 2, t, isRoe: isRoe),
+      _vSeg(ox + w - halfT, midY + gap, h - midY - halfT - gap * 2, t, isRoe: isRoe),
+      _hSeg(ox + halfT + gap, h - halfT, w - t - gap * 2, t, isRoe: isRoe),
+      _vSeg(ox + halfT, midY + gap, h - midY - halfT - gap * 2, t, isRoe: isRoe),
+      _vSeg(ox + halfT, halfT + gap, midY - halfT - gap * 2, t, isRoe: isRoe),
+      _hSeg(ox + halfT + gap, midY, w - t - gap * 2, t, isRoe: isRoe),
     ];
   }
 
@@ -757,14 +721,14 @@ class _EvaSevenSegPainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = litColor.withValues(alpha: (0.20 * glowScale).clamp(0.0, 0.42))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5.5 * glowScale),
+          ..color = litColor.withValues(alpha: (0.14 * glowScale).clamp(0.0, 0.35))
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4.5 * glowScale),
       );
       canvas.drawPath(
         path,
         Paint()
-          ..color = litColor.withValues(alpha: (0.44 * glowScale).clamp(0.0, 0.72))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.8 * glowScale),
+          ..color = litColor.withValues(alpha: (0.34 * glowScale).clamp(0.0, 0.65))
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.4 * glowScale),
       );
     }
     canvas.drawPath(path, Paint()..color = litColor);
@@ -773,43 +737,43 @@ class _EvaSevenSegPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final h = size.height;
-    final dw = h * 0.62;
-    final charGap = h * 0.115;
-    final ghostPaint = Paint()..color = litColor.withValues(alpha: 0.05);
+    final dw = h * 0.56;
+    final charGap = h * 0.13;
+    final ghostPaint = Paint()..color = litColor.withValues(alpha: 0.055);
     double x = 0;
 
     for (int i = 0; i < text.length; i++) {
       final ch = text[i];
       if (ch == ':') {
-        final cw = h * 0.22;
-        final dot = h * 0.155;
+        final cw = h * 0.20;
+        final dot = h * 0.11;
         final cx = x + cw * 0.5;
-        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.30), width: dot, height: dot)));
-        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.70), width: dot, height: dot)));
+        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.32), width: dot, height: dot)));
+        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.68), width: dot, height: dot)));
         x += cw + charGap;
       } else if (ch == '.') {
-        final cw = h * 0.22;
-        final dot = h * 0.16;
+        final cw = h * 0.20;
+        final dot = h * 0.12;
         final cx = x + cw * 0.5;
-        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h - dot * 0.55), width: dot, height: dot)));
+        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h - dot * 0.6), width: dot, height: dot)));
         x += cw + charGap;
       } else if (ch == ' ') {
-        x += h * 0.20 + charGap;
+        x += h * 0.22 + charGap;
       } else if (ch == '%') {
-        final cw = h * 0.44;
+        final cw = h * 0.42;
         final tp = TextPainter(
           text: TextSpan(
             text: '%',
             style: TextStyle(
-              color: const Color(0xFFFFB32B),
-              fontSize: h * 0.48,
+              color: litColor.withValues(alpha: 0.92),
+              fontSize: h * 0.46,
               fontWeight: FontWeight.w800,
               fontFamily: 'JetBrainsMono',
             ),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        tp.paint(canvas, Offset(x + 2, h - tp.height - 1));
+        tp.paint(canvas, Offset(x + 1, h - tp.height - 1));
         x += cw + charGap;
       } else {
         final mask = _masks[ch] ?? 0;
@@ -881,7 +845,7 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
     final tickColor = isRoe ? Colors.white.withValues(alpha: 0.78) : const Color(0xFF7DD3FC);
     final externalOn = widget.isExternalPower == true;
     final hm = '${_two(_now.hour)}:${_two(_now.minute)}';
-    final ss = _two(_now.second);
+    final ss = ':${_two(_now.second)}';
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -947,15 +911,15 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
                               digitHeight: 54,
                               skin: widget.skin,
                               glowScale: 1.0,
-                              semanticsLabel: '当前时间 $hm:$ss',
+                              semanticsLabel: '当前时间 $hm$ss',
                             ),
                             Padding(
-                              padding: const EdgeInsets.only(left: 8, bottom: 1),
+                              padding: const EdgeInsets.only(left: 3, bottom: 1),
                               child: EvaSevenSegmentText(
                                 text: ss,
-                                digitHeight: 35,
+                                digitHeight: 34,
                                 skin: widget.skin,
-                                glowScale: 0.95,
+                                glowScale: 0.9,
                               ),
                             ),
                           ],
