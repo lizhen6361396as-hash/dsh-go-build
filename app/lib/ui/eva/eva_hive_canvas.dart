@@ -21,8 +21,8 @@ class EvaHivePalette {
   Color get cardBg => tokens.glassFill;
   Color get cardBorder => tokens.hairline;
   Color get hexGridStroke => isDark
-      ? const Color(0xFF5A657A).withValues(alpha: standard ? 0.12 : 0.18)
-      : const Color(0xFF9C9280).withValues(alpha: standard ? 0.16 : 0.24);
+      ? const Color(0xFF7B8BA8).withValues(alpha: standard ? 0.34 : 0.44)
+      : const Color(0xFF8A7C66).withValues(alpha: standard ? 0.36 : 0.48);
   Color get hexNodeFill => isDark ? const Color(0xFF10141C) : const Color(0xFFFFFEFA);
   Color get hexNodeBusyFill => isDark ? const Color(0xFF1A1610) : const Color(0xFFFFFBF2);
   Color get hexNodeStroke => isDark
@@ -563,13 +563,13 @@ class _EvaHiveCanvasPainter extends CustomPainter {
     final gdx = gridR * math.sqrt(3);
     final gdy = gridR * 1.5;
     final center = Offset(size.width * 0.5, size.height * 0.48);
-    final maxR = math.max(size.width, size.height) * 0.58;
+    final maxR = math.max(size.width, size.height) * 0.72;
     final startRow = ((-center.dy - gridR) / gdy).floor();
     final endRow = ((size.height - center.dy + gridR) / gdy).ceil();
     final startCol = ((-center.dx - gridR) / gdx).floor();
     final endCol = ((size.width - center.dx + gridR) / gdx).ceil();
 
-    // 1) Soft radial-fading background hex lattice (borderless Unit-03 honeycomb)
+    // 1) Crisp radial-fading Unit-03 hexagonal honeycomb lattice (clearly visible on OLED & paper)
     for (int row = startRow; row <= endRow; row++) {
       final y = center.dy + row * gdy;
       final xShift = row.isOdd ? gdx / 2 : 0.0;
@@ -578,13 +578,21 @@ class _EvaHiveCanvasPainter extends CustomPainter {
         if (x < -gdx || x > size.width + gdx || y < -gdy || y > size.height + gdy) continue;
         final dist = (Offset(x, y) - center).distance;
         final radialFade = (1.0 - (dist / maxR)).clamp(0.0, 1.0);
-        if (radialFade <= 0.06) continue;
+        if (radialFade <= 0.08) continue;
+        final hexPath = _roundedHexPath(Offset(x, y), gridR - 1.5, cornerFrac: 0.16);
         canvas.drawPath(
-          _roundedHexPath(Offset(x, y), gridR - 1.6, cornerFrac: 0.14),
+          hexPath,
           Paint()
-            ..color = pal.hexGridStroke.withValues(alpha: pal.hexGridStroke.a * radialFade * 0.55)
+            ..color = (pal.isDark ? const Color(0xFF1A2233) : const Color(0xFFE6DEC9))
+                .withValues(alpha: (pal.isDark ? 0.30 : 0.24) * radialFade)
+            ..style = PaintingStyle.fill,
+        );
+        canvas.drawPath(
+          hexPath,
+          Paint()
+            ..color = pal.hexGridStroke.withValues(alpha: pal.hexGridStroke.a * radialFade)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.7,
+            ..strokeWidth = 1.15,
         );
       }
     }
