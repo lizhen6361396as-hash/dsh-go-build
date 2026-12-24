@@ -339,11 +339,11 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
                                           children: [
                                             EvaSevenSegmentText(
                                               text: readoutText,
-                                              digitHeight: 36,
+                                              digitHeight: 42,
                                               skin: skin,
                                               overrideLitColor: sevenSegColor,
-                                              glowScale: 0.72,
-                                              showGhostSegments: false,
+                                              glowScale: 0.68,
+                                              showGhostSegments: true,
                                               semanticsLabel: '${metric.metricZh} $readoutText',
                                             ),
                                             const SizedBox(height: 3),

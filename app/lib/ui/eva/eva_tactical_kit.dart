@@ -707,9 +707,11 @@ class EvaHeaderActionPill extends StatelessWidget {
   }
 }
 
-/// 1:1 pixel-measured EVA 2K master render (`velon-02`) 7-segment vector display:
-/// exact `w/h = 0.550`, `t/h = 0.141` flush-mitered trapezoids, tight `0.020*h` seams,
-/// compact `'1'`, molten vertical luminance gradient, and restrained OLED bloom.
+/// 1:1 Evangelion Anime NERV `ACTIVE TIME REMAINING` (`5:28:18`) tall condensed
+/// 7-segment crystal display: `w/h = 0.405`, asymmetric horizontal (`0.118*h`) vs
+/// vertical (`0.088*h`) razor-mitered crystal segments, crisp `0.017*h` seams,
+/// compact `'1'`, tall rectangular colon, subtle unlit ghost LCD segments, and
+/// luminous NERV amber-gold / crimson gradient.
 class EvaSevenSegmentText extends StatelessWidget {
   const EvaSevenSegmentText({
     super.key,
@@ -732,22 +734,22 @@ class EvaSevenSegmentText extends StatelessWidget {
 
   double _measureWidth() {
     final h = digitHeight;
-    final dw = h * 0.550;
-    final t = h * 0.141;
-    final gapCh = h * 0.145;
+    final dw = h * 0.405;
+    final tV = h * 0.088;
+    final gapCh = h * 0.098;
     double x = 0;
     for (int i = 0; i < text.length; i++) {
       final ch = text[i];
       if (ch == ':') {
-        x += t * 0.90 * 1.35 + (i < text.length - 1 ? gapCh * 0.8 : 0);
+        x += tV * 1.15 + (i < text.length - 1 ? gapCh * 0.75 : 0);
       } else if (ch == '.') {
-        x += t * 0.92 * 1.25 + (i < text.length - 1 ? gapCh * 0.5 : 0);
+        x += tV * 1.15 + (i < text.length - 1 ? gapCh * 0.5 : 0);
       } else if (ch == ' ') {
-        x += h * 0.24;
+        x += h * 0.16;
       } else if (ch == '%') {
-        x += h * 0.44;
+        x += h * 0.36;
       } else if (ch == '1') {
-        x += t * 1.15 + (i < text.length - 1 ? gapCh : 0);
+        x += tV * 1.25 + (i < text.length - 1 ? gapCh : 0);
       } else {
         x += dw + (i < text.length - 1 ? gapCh : 0);
       }
@@ -758,7 +760,7 @@ class EvaSevenSegmentText extends StatelessWidget {
   List<Color> _gradientColors(Color base) {
     if (overrideLitColor != null) {
       if (base.r > 0.85 && base.g > 0.75) {
-        return const [Color(0xFFFFF8E0), Color(0xFFFFD486), Color(0xFFFF9834)];
+        return const [Color(0xFFFFF8D6), Color(0xFFFFD87A), Color(0xFFFFA02E)];
       }
       return [
         Color.lerp(base, Colors.white, 0.34)!,
@@ -769,16 +771,16 @@ class EvaSevenSegmentText extends StatelessWidget {
     if (skin == EvaClockSkin.roe) {
       return const [Color(0xFFFF8A9B), Color(0xFFFF2345), Color(0xFFD40828)];
     }
-    return const [Color(0xFFFFE06C), Color(0xFFFFA014), Color(0xFFFF6C00)];
+    return const [Color(0xFFFFF068), Color(0xFFFFB818), Color(0xFFFF7E00)];
   }
 
   @override
   Widget build(BuildContext context) {
     final base = overrideLitColor ??
-        (skin == EvaClockSkin.roe ? const Color(0xFFFF2345) : const Color(0xFFFFA014));
+        (skin == EvaClockSkin.roe ? const Color(0xFFFF2345) : const Color(0xFFFFB818));
     final gradColors = _gradientColors(base);
     final glowColor = overrideLitColor != null && base.r > 0.85 && base.g > 0.75
-        ? const Color(0xFFFFB248)
+        ? const Color(0xFFFFB84A)
         : base;
     return Semantics(
       label: semanticsLabel ?? text,
@@ -792,6 +794,7 @@ class EvaSevenSegmentText extends StatelessWidget {
               gradColors: gradColors,
               glowColor: glowColor,
               glowScale: glowScale,
+              showGhostSegments: showGhostSegments,
             ),
           ),
         ),
@@ -806,12 +809,14 @@ class _EvaMasterSevenSegPainter extends CustomPainter {
     required this.gradColors,
     required this.glowColor,
     required this.glowScale,
+    required this.showGhostSegments,
   });
 
   final String text;
   final List<Color> gradColors;
   final Color glowColor;
   final double glowScale;
+  final bool showGhostSegments;
 
   static const Map<String, int> _masks = {
     '0': 1 | 2 | 4 | 8 | 16 | 32,
@@ -836,36 +841,128 @@ class _EvaMasterSevenSegPainter extends CustomPainter {
     return p..close();
   }
 
+  void _addDigitSegments(Path dst, double ox, double h, int mk) {
+    final dw = h * 0.405;
+    final tH = h * 0.118;
+    final tV = h * 0.088;
+    final tM = h * 0.098;
+    final g = h * 0.017;
+    final oc = h * 0.022;
+    final mid = h * 0.50;
+
+    if ((mk & 1) != 0) {
+      dst.addPath(
+        _poly([
+          Offset(ox + oc + g, 0),
+          Offset(ox + dw - oc - g, 0),
+          Offset(ox + dw - tV - g * 0.7, tH),
+          Offset(ox + tV + g * 0.7, tH),
+        ]),
+        Offset.zero,
+      );
+    }
+    if ((mk & 8) != 0) {
+      dst.addPath(
+        _poly([
+          Offset(ox + tV + g * 0.7, h - tH),
+          Offset(ox + dw - tV - g * 0.7, h - tH),
+          Offset(ox + dw - oc - g, h),
+          Offset(ox + oc + g, h),
+        ]),
+        Offset.zero,
+      );
+    }
+    if ((mk & 32) != 0) {
+      dst.addPath(
+        _poly([
+          Offset(ox, oc + g),
+          Offset(ox + tV, tH + g * 0.7),
+          Offset(ox + tV, mid - tM * 0.5 - g * 0.7),
+          Offset(ox + tV * 0.45, mid - g * 0.9),
+          Offset(ox, mid - tM * 0.35 - g * 0.7),
+        ]),
+        Offset.zero,
+      );
+    }
+    if ((mk & 2) != 0) {
+      dst.addPath(
+        _poly([
+          Offset(ox + dw, oc + g),
+          Offset(ox + dw, mid - tM * 0.35 - g * 0.7),
+          Offset(ox + dw - tV * 0.45, mid - g * 0.9),
+          Offset(ox + dw - tV, mid - tM * 0.5 - g * 0.7),
+          Offset(ox + dw - tV, tH + g * 0.7),
+        ]),
+        Offset.zero,
+      );
+    }
+    if ((mk & 16) != 0) {
+      dst.addPath(
+        _poly([
+          Offset(ox, mid + tM * 0.35 + g * 0.7),
+          Offset(ox + tV * 0.45, mid + g * 0.9),
+          Offset(ox + tV, mid + tM * 0.5 + g * 0.7),
+          Offset(ox + tV, h - tH - g * 0.7),
+          Offset(ox, h - oc - g),
+        ]),
+        Offset.zero,
+      );
+    }
+    if ((mk & 4) != 0) {
+      dst.addPath(
+        _poly([
+          Offset(ox + dw, mid + tM * 0.35 + g * 0.7),
+          Offset(ox + dw, h - oc - g),
+          Offset(ox + dw - tV, h - tH - g * 0.7),
+          Offset(ox + dw - tV, mid + tM * 0.5 + g * 0.7),
+          Offset(ox + dw - tV * 0.45, mid + g * 0.9),
+        ]),
+        Offset.zero,
+      );
+    }
+    if ((mk & 64) != 0) {
+      final hm = tM * 0.5;
+      dst.addPath(
+        _poly([
+          Offset(ox + tV * 0.52 + g, mid),
+          Offset(ox + tV + g * 1.1, mid - hm),
+          Offset(ox + dw - tV - g * 1.1, mid - hm),
+          Offset(ox + dw - tV * 0.52 - g, mid),
+          Offset(ox + dw - tV - g * 1.1, mid + hm),
+          Offset(ox + tV + g * 1.1, mid + hm),
+        ]),
+        Offset.zero,
+      );
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final h = size.height;
-    final dw = h * 0.550;
-    final t = h * 0.141;
-    final g = h * 0.020;
-    final oc = h * 0.036;
-    final ic = t * 0.45;
-    final gapCh = h * 0.145;
-    final mid = h * 0.5;
+    final dw = h * 0.405;
+    final tV = h * 0.088;
+    final gapCh = h * 0.098;
     final combined = Path();
+    final ghostPath = Path();
     double x = 0;
 
     for (int i = 0; i < text.length; i++) {
       final ch = text[i];
       if (ch == ':') {
-        final dot = t * 0.90;
-        final cw = dot * 1.35;
+        final cw = tV * 1.15;
         final cx = x + cw * 0.5;
-        combined.addRect(Rect.fromCenter(center: Offset(cx, h * 0.30), width: dot, height: dot));
-        combined.addRect(Rect.fromCenter(center: Offset(cx, h * 0.70), width: dot, height: dot));
-        x += cw + gapCh * 0.8;
+        final rw = tV * 0.85;
+        final rh = tV * 1.38;
+        combined.addRect(Rect.fromCenter(center: Offset(cx, h * 0.31), width: rw, height: rh));
+        combined.addRect(Rect.fromCenter(center: Offset(cx, h * 0.69), width: rw, height: rh));
+        x += cw + gapCh * 0.75;
       } else if (ch == '.') {
-        final dot = t * 0.92;
-        final cw = dot * 1.25;
+        final cw = tV * 1.15;
         final cx = x + cw * 0.5;
-        combined.addRect(Rect.fromLTWH(cx - dot * 0.5, h - dot, dot, dot));
+        combined.addRect(Rect.fromLTWH(cx - tV * 0.46, h - tV * 1.05, tV * 0.92, tV * 1.05));
         x += cw + gapCh * 0.5;
       } else if (ch == ' ') {
-        x += h * 0.24;
+        x += h * 0.16;
       } else if (ch == '%') {
         final tp = TextPainter(
           text: TextSpan(
@@ -873,14 +970,14 @@ class _EvaMasterSevenSegPainter extends CustomPainter {
             style: TextStyle(
               fontFamily: 'Oxanium',
               fontWeight: FontWeight.w700,
-              fontSize: h * 0.52,
+              fontSize: h * 0.46,
               height: 1.0,
               color: gradColors[1],
               shadows: glowScale > 0
                   ? [
                       Shadow(
-                        color: glowColor.withValues(alpha: (0.45 * glowScale).clamp(0.0, 0.7)),
-                        blurRadius: 5.0 * glowScale,
+                        color: glowColor.withValues(alpha: (0.40 * glowScale).clamp(0.0, 0.65)),
+                        blurRadius: 4.5 * glowScale,
                       ),
                     ]
                   : null,
@@ -889,137 +986,40 @@ class _EvaMasterSevenSegPainter extends CustomPainter {
           textDirection: TextDirection.ltr,
         )..layout();
         tp.paint(canvas, Offset(x + 2, h - tp.height + 1));
-        x += h * 0.44;
+        x += h * 0.36;
       } else if (ch == '1') {
-        final bw = t * 1.15;
-        final rx = x + bw;
-        combined.addPath(
-          _poly([
-            Offset(rx - t, oc),
-            Offset(rx - oc, 0),
-            Offset(rx, oc),
-            Offset(rx, mid - g - ic * 0.5),
-            Offset(rx - t * 0.5, mid - g),
-            Offset(rx - t, mid - g - ic * 0.7),
-          ]),
-          Offset.zero,
-        );
-        combined.addPath(
-          _poly([
-            Offset(rx - t, mid + g + ic * 0.7),
-            Offset(rx - t * 0.5, mid + g),
-            Offset(rx, mid + g + ic * 0.5),
-            Offset(rx, h - oc),
-            Offset(rx - oc, h),
-            Offset(rx - t, h - oc),
-          ]),
-          Offset.zero,
-        );
+        final bw = tV * 1.25;
+        _addDigitSegments(combined, x + bw - dw, h, 2 | 4);
         x += bw + gapCh;
       } else {
         final mk = _masks[ch] ?? 0;
-        final ox = x;
-        final w = dw;
-        if ((mk & 1) != 0) {
-          combined.addPath(
-            _poly([
-              Offset(ox + oc + g * 0.45, 0),
-              Offset(ox + w - oc - g * 0.45, 0),
-              Offset(ox + w - t * 0.72 - g * 0.45, t),
-              Offset(ox + t * 0.72 + g * 0.45, t),
-            ]),
-            Offset.zero,
-          );
+        if (showGhostSegments) {
+          _addDigitSegments(ghostPath, x, h, 127 & ~mk);
         }
-        if ((mk & 8) != 0) {
-          combined.addPath(
-            _poly([
-              Offset(ox + t * 0.72 + g * 0.45, h - t),
-              Offset(ox + w - t * 0.72 - g * 0.45, h - t),
-              Offset(ox + w - oc - g * 0.45, h),
-              Offset(ox + oc + g * 0.45, h),
-            ]),
-            Offset.zero,
-          );
-        }
-        if ((mk & 32) != 0) {
-          combined.addPath(
-            _poly([
-              Offset(ox, oc + g * 0.45),
-              Offset(ox + t, t * 0.78 + g * 0.45),
-              Offset(ox + t, mid - t * 0.5 - g * 0.5),
-              Offset(ox + t * 0.45, mid - g * 0.65),
-              Offset(ox, mid - t * 0.22 - g * 0.65),
-            ]),
-            Offset.zero,
-          );
-        }
-        if ((mk & 2) != 0) {
-          combined.addPath(
-            _poly([
-              Offset(ox + w, oc + g * 0.45),
-              Offset(ox + w, mid - t * 0.22 - g * 0.65),
-              Offset(ox + w - t * 0.45, mid - g * 0.65),
-              Offset(ox + w - t, mid - t * 0.5 - g * 0.5),
-              Offset(ox + w - t, t * 0.78 + g * 0.45),
-            ]),
-            Offset.zero,
-          );
-        }
-        if ((mk & 16) != 0) {
-          combined.addPath(
-            _poly([
-              Offset(ox, mid + t * 0.22 + g * 0.65),
-              Offset(ox + t * 0.45, mid + g * 0.65),
-              Offset(ox + t, mid + t * 0.5 + g * 0.5),
-              Offset(ox + t, h - t * 0.78 - g * 0.45),
-              Offset(ox, h - oc - g * 0.45),
-            ]),
-            Offset.zero,
-          );
-        }
-        if ((mk & 4) != 0) {
-          combined.addPath(
-            _poly([
-              Offset(ox + w, mid + t * 0.22 + g * 0.65),
-              Offset(ox + w, h - oc - g * 0.45),
-              Offset(ox + w - t, h - t * 0.78 - g * 0.45),
-              Offset(ox + w - t, mid + t * 0.5 + g * 0.5),
-              Offset(ox + w - t * 0.45, mid + g * 0.65),
-            ]),
-            Offset.zero,
-          );
-        }
-        if ((mk & 64) != 0) {
-          final ht = t * 0.49;
-          combined.addPath(
-            _poly([
-              Offset(ox + t * 0.42 + g, mid),
-              Offset(ox + t * 0.95 + g * 0.8, mid - ht),
-              Offset(ox + w - t * 0.95 - g * 0.8, mid - ht),
-              Offset(ox + w - t * 0.42 - g, mid),
-              Offset(ox + w - t * 0.95 - g * 0.8, mid + ht),
-              Offset(ox + t * 0.95 + g * 0.8, mid + ht),
-            ]),
-            Offset.zero,
-          );
-        }
-        x += w + gapCh;
+        _addDigitSegments(combined, x, h, mk);
+        x += dw + gapCh;
       }
+    }
+
+    if (showGhostSegments) {
+      canvas.drawPath(
+        ghostPath,
+        Paint()..color = glowColor.withValues(alpha: 0.085),
+      );
     }
 
     if (glowScale > 0) {
       canvas.drawPath(
         combined,
         Paint()
-          ..color = glowColor.withValues(alpha: (0.28 * glowScale).clamp(0.0, 0.50))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 7.5 * glowScale),
+          ..color = glowColor.withValues(alpha: (0.24 * glowScale).clamp(0.0, 0.45))
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 6.5 * glowScale),
       );
       canvas.drawPath(
         combined,
         Paint()
-          ..color = glowColor.withValues(alpha: (0.44 * glowScale).clamp(0.0, 0.68))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2.2 * glowScale),
+          ..color = glowColor.withValues(alpha: (0.38 * glowScale).clamp(0.0, 0.60))
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2.0 * glowScale),
       );
     }
 
@@ -1028,7 +1028,7 @@ class _EvaMasterSevenSegPainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: gradColors,
-        stops: const [0.0, 0.52, 1.0],
+        stops: const [0.0, 0.50, 1.0],
       ).createShader(Rect.fromLTWH(0, 0, size.width, h));
     canvas.drawPath(combined, fillPaint);
   }
@@ -1038,6 +1038,7 @@ class _EvaMasterSevenSegPainter extends CustomPainter {
       old.text != text ||
       old.glowColor != glowColor ||
       old.glowScale != glowScale ||
+      old.showGhostSegments != showGhostSegments ||
       old.gradColors != gradColors;
 }
 
@@ -1150,18 +1151,20 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
                           children: [
                             EvaSevenSegmentText(
                               text: hm,
-                              digitHeight: 54,
+                              digitHeight: 58,
                               skin: widget.skin,
-                              glowScale: 1.0,
+                              glowScale: 0.92,
+                              showGhostSegments: true,
                               semanticsLabel: '当前时间 $hm$ss',
                             ),
                             Padding(
-                              padding: const EdgeInsets.only(left: 10, bottom: 1),
+                              padding: const EdgeInsets.only(left: 9, bottom: 1),
                               child: EvaSevenSegmentText(
                                 text: ss,
-                                digitHeight: 41,
+                                digitHeight: 42,
                                 skin: widget.skin,
-                                glowScale: 0.92,
+                                glowScale: 0.85,
+                                showGhostSegments: true,
                               ),
                             ),
                           ],
