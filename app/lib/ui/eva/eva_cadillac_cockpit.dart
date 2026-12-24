@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../state/eva_ui_state.dart';
 import '../common/pressable.dart';
 import 'eva_cadillac_painters.dart';
-import 'eva_console_widgets.dart' hide EvaSlantedEnergyBar;
 import 'eva_tactical_kit.dart';
 import 'eva_theme.dart';
 import 'eva_visuals.dart';
@@ -162,8 +161,8 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
     final targetNeedle = ((metric.percent ?? 0.0) / 100.0).clamp(0.0, 1.0);
     final readoutText = metric.percent == null ? '—' : '${metric.percent!.round()}%';
     final sevenSegColor = skin == EvaClockSkin.roe
-        ? const Color(0xFFFFE4E8)
-        : const Color(0xFFFFE9C6);
+        ? const Color(0xFFFF3A54)
+        : const Color(0xFFFFBE4D);
 
     return ColoredBox(
       color: const Color(0xFF06080C),
@@ -185,80 +184,63 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // 1) Cockpit Top Header + Brushed-Titanium Canopy Arch
+                    // 1) Cockpit Top Header (1:1 clean velon-02-dark-cockpit-v5.png — zero clutter pill; tap title to toggle Light Gallery)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: widget.onToggleState,
+                          child: Tooltip(
+                            message: '点按一键切换至浅色画廊态',
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'NERV // 02×00',
+                                  style: TextStyle(
+                                    fontFamily: 'JetBrainsMono',
+                                    fontSize: 10.2,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 1.0,
+                                    color: Color(0xFF8A94A8),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '指令終端',
+                                  style: TextStyle(
+                                    fontFamily: 'EvaMatisse',
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w900,
+                                    height: 1.04,
+                                    letterSpacing: 0.4,
+                                    color: widget.tokens.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
                         Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: widget.onToggleState,
-                            child: Tooltip(
-                              message: '一键切换至浅色画廊态',
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'NERV // 02×00',
-                                    style: TextStyle(
-                                      fontFamily: 'JetBrainsMono',
-                                      fontSize: 10.2,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 1.0,
-                                      color: Color(0xFF8A94A8),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Row(
-                                    crossAxisAlignment: CrossAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        '指令終端',
-                                        style: TextStyle(
-                                          fontFamily: 'EvaMatisse',
-                                          fontSize: 28,
-                                          fontWeight: FontWeight.w900,
-                                          height: 1.04,
-                                          letterSpacing: 0.4,
-                                          color: widget.tokens.textPrimary,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      EvaHazardStripe(width: 22, height: 10, color: widget.tokens.accentPrimary),
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white.withValues(alpha: 0.08),
-                                          borderRadius: BorderRadius.circular(999),
-                                          border: Border.all(
-                                            color: Colors.white.withValues(alpha: 0.16),
-                                            width: 0.7,
-                                          ),
-                                        ),
-                                        child: const Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(Icons.swap_horiz_rounded, size: 12, color: Color(0xFFFFB32B)),
-                                            SizedBox(width: 2),
-                                            Text(
-                                              '画廊',
-                                              style: TextStyle(
-                                                fontSize: 10.2,
-                                                fontWeight: FontWeight.w700,
-                                                color: Color(0xFFE6EAF2),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 16),
+                            child: Container(
+                              height: 0.9,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    const Color(0xFF6B778C).withValues(alpha: 0.55),
+                                    const Color(0xFF8C9BB5).withValues(alpha: 0.35),
+                                    Colors.transparent,
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Tooltip(
                           message: '打开指挥抽屉与设置',
                           child: GestureDetector(
@@ -357,10 +339,10 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
                                           children: [
                                             EvaSevenSegmentText(
                                               text: readoutText,
-                                              digitHeight: 33,
+                                              digitHeight: 35,
                                               skin: skin,
                                               overrideLitColor: sevenSegColor,
-                                              glowScale: 0.55,
+                                              glowScale: 0.86,
                                               showGhostSegments: false,
                                               semanticsLabel: '${metric.metricZh} $readoutText',
                                             ),
@@ -617,8 +599,8 @@ class _CockpitActionKey extends StatelessWidget {
                         count: 5,
                         height: 8.5,
                       ),
-                      const SizedBox(width: 8),
-                      Icon(Icons.keyboard_double_arrow_right_rounded, size: 24, color: bladeColor),
+                      const SizedBox(width: 10),
+                      EvaSharpChevron(color: bladeColor, size: 18, strokeWidth: 2.3, doubleChevron: true, glow: true),
                     ],
                   ),
                 ),
@@ -699,10 +681,10 @@ class _CockpitCompactSplitKey extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: EvaChamferBox(
-          tl: 8,
-          tr: 16,
-          br: 16,
-          bl: 8,
+          tl: 9,
+          tr: 18,
+          br: 18,
+          bl: 9,
           gradient: const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -803,7 +785,7 @@ class _CockpitCompactSplitKey extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Icon(Icons.chevron_right_rounded, size: 20, color: accentColor),
+                  EvaSharpChevron(color: accentColor, size: 17, strokeWidth: 2.2, glow: true),
                 ],
               ),
               const SizedBox(height: 7),

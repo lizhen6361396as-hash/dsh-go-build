@@ -485,6 +485,97 @@ class _EvaSlantedBarPainter extends CustomPainter {
   bool shouldRepaint(covariant _EvaSlantedBarPainter old) => old.color != color;
 }
 
+/// Razor-sharp geometric EVA vector chevron (`>` or `>>`) matching velon-01/02 1:1
+/// (replaces rounded Material icons with crisp mitered aerospace cockpit geometry).
+class EvaSharpChevron extends StatelessWidget {
+  const EvaSharpChevron({
+    super.key,
+    required this.color,
+    this.size = 18,
+    this.strokeWidth = 2.1,
+    this.doubleChevron = false,
+    this.glow = false,
+  });
+
+  final Color color;
+  final double size;
+  final double strokeWidth;
+  final bool doubleChevron;
+  final bool glow;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: doubleChevron ? size * 1.18 : size * 0.72,
+      height: size,
+      child: CustomPaint(
+        painter: _EvaSharpChevronPainter(
+          color: color,
+          strokeWidth: strokeWidth,
+          doubleChevron: doubleChevron,
+          glow: glow,
+        ),
+      ),
+    );
+  }
+}
+
+class _EvaSharpChevronPainter extends CustomPainter {
+  const _EvaSharpChevronPainter({
+    required this.color,
+    required this.strokeWidth,
+    required this.doubleChevron,
+    required this.glow,
+  });
+
+  final Color color;
+  final double strokeWidth;
+  final bool doubleChevron;
+  final bool glow;
+
+  void _drawOne(Canvas canvas, double ox, double w, double h, Paint p) {
+    final path = Path()
+      ..moveTo(ox, h * 0.14)
+      ..lineTo(ox + w, h * 0.50)
+      ..lineTo(ox, h * 0.86);
+    canvas.drawPath(path, p);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cw = doubleChevron ? size.width * 0.44 : size.width * 0.76;
+    final offsets = doubleChevron ? [1.5, size.width * 0.44] : [size.width * 0.12];
+    if (glow) {
+      final gp = Paint()
+        ..color = color.withValues(alpha: 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth + 2.6
+        ..strokeCap = StrokeCap.square
+        ..strokeJoin = StrokeJoin.miter
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5);
+      for (final ox in offsets) {
+        _drawOne(canvas, ox, cw, size.height, gp);
+      }
+    }
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.square
+      ..strokeJoin = StrokeJoin.miter;
+    for (final ox in offsets) {
+      _drawOne(canvas, ox, cw, size.height, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _EvaSharpChevronPainter old) =>
+      old.color != color ||
+      old.strokeWidth != strokeWidth ||
+      old.doubleChevron != doubleChevron ||
+      old.glow != glow;
+}
+
 /// Precision laser-etched micro-tick ruler along bottom of 02/03 tactical keys.
 class EvaMicroTickStrip extends StatelessWidget {
   const EvaMicroTickStrip({
@@ -638,7 +729,7 @@ class EvaSevenSegmentText extends StatelessWidget {
   final String? semanticsLabel;
 
   double _estimateWidth() {
-    final dw = digitHeight * 0.56;
+    final dw = digitHeight * 0.54;
     final gap = digitHeight * 0.13;
     double w = 0;
     for (int i = 0; i < text.length; i++) {
@@ -741,7 +832,8 @@ class _EvaSevenSegPainter extends CustomPainter {
 
   List<Path> _digitPaths(double ox, double w, double h) {
     final isRoe = skin == EvaClockSkin.roe;
-    final t = h * (isRoe ? 0.145 : 0.13);
+    // Balanced athletic EVA 7-segment stroke (0.156*h): crisp glowing presence with generous inner counters
+    final t = h * (isRoe ? 0.165 : 0.156);
     final gap = t * 0.24;
     final halfT = t * 0.5;
     final midY = h * 0.5;
@@ -761,14 +853,14 @@ class _EvaSevenSegPainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = litColor.withValues(alpha: (0.14 * glowScale).clamp(0.0, 0.35))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4.5 * glowScale),
+          ..color = litColor.withValues(alpha: (0.20 * glowScale).clamp(0.0, 0.42))
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5.5 * glowScale),
       );
       canvas.drawPath(
         path,
         Paint()
-          ..color = litColor.withValues(alpha: (0.34 * glowScale).clamp(0.0, 0.65))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.4 * glowScale),
+          ..color = litColor.withValues(alpha: (0.44 * glowScale).clamp(0.0, 0.72))
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.8 * glowScale),
       );
     }
     canvas.drawPath(path, Paint()..color = litColor);
@@ -777,7 +869,7 @@ class _EvaSevenSegPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final h = size.height;
-    final dw = h * 0.56;
+    final dw = h * 0.54;
     final charGap = h * 0.13;
     final ghostPaint = Paint()..color = litColor.withValues(alpha: 0.055);
     double x = 0;
@@ -885,7 +977,7 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
     final tickColor = isRoe ? Colors.white.withValues(alpha: 0.78) : const Color(0xFF7DD3FC);
     final externalOn = widget.isExternalPower == true;
     final hm = '${_two(_now.hour)}:${_two(_now.minute)}';
-    final ss = ':${_two(_now.second)}';
+    final ss = _two(_now.second);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -951,15 +1043,15 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
                               digitHeight: 54,
                               skin: widget.skin,
                               glowScale: 1.0,
-                              semanticsLabel: '当前时间 $hm$ss',
+                              semanticsLabel: '当前时间 $hm:$ss',
                             ),
                             Padding(
-                              padding: const EdgeInsets.only(left: 3, bottom: 1),
+                              padding: const EdgeInsets.only(left: 11, bottom: 1),
                               child: EvaSevenSegmentText(
                                 text: ss,
-                                digitHeight: 34,
+                                digitHeight: 35,
                                 skin: widget.skin,
-                                glowScale: 0.9,
+                                glowScale: 0.92,
                               ),
                             ),
                           ],
@@ -1062,10 +1154,10 @@ class _PowerStatusCell extends StatelessWidget {
         : Colors.white.withValues(alpha: 0.16);
 
     return Container(
-      height: 38,
+      height: 40,
       decoration: BoxDecoration(
         color: bg,
-        border: Border.all(color: active ? litBorder : dimBorder, width: active ? 1.3 : 0.75),
+        border: Border.all(color: active ? litBorder : dimBorder, width: active ? 1.4 : 0.8),
         borderRadius: BorderRadius.circular(2.5),
       ),
       child: Row(
@@ -1078,9 +1170,9 @@ class _PowerStatusCell extends StatelessWidget {
                   zh,
                   style: TextStyle(
                     fontFamily: 'EvaMatisse',
-                    fontSize: 16.5,
+                    fontSize: 18.5,
                     fontWeight: FontWeight.w900,
-                    height: 0.96,
+                    height: 0.95,
                     color: fg,
                   ),
                 ),
@@ -1089,10 +1181,10 @@ class _PowerStatusCell extends StatelessWidget {
                   en,
                   style: TextStyle(
                     fontFamily: 'JetBrainsMono',
-                    fontSize: 7.4,
+                    fontSize: 7.5,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.35,
-                    color: fg.withValues(alpha: active ? 0.92 : 0.70),
+                    color: fg.withValues(alpha: active ? 0.92 : 0.72),
                   ),
                 ),
               ],
@@ -1100,7 +1192,7 @@ class _PowerStatusCell extends StatelessWidget {
           ),
           if (active)
             SizedBox(
-              width: 17,
+              width: 19,
               height: double.infinity,
               child: CustomPaint(
                 painter: _HazardEndStripPainter(

@@ -206,7 +206,7 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                             ),
                           ),
 
-                          // Top-Left 1-Tap State Switcher (`NERV // ARCHIVE ⇄ 座舱`)
+                          // Top-Left Clean 1-Tap State Switcher (`NERV // ARCHIVE` — 1:1 velon-01-light-home-v3.png, zero pill clutter)
                           Positioned(
                             left: 16,
                             top: topPad + 8,
@@ -214,48 +214,16 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                               behavior: HitTestBehavior.opaque,
                               onTap: widget.onToggleState,
                               child: Tooltip(
-                                message: '一键切换至暗黑座舱态',
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      'NERV // ARCHIVE',
-                                      style: TextStyle(
-                                        fontFamily: 'EvaMatisse',
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 0.4,
-                                        color: tokens.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 7),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF17191E).withValues(alpha: 0.08),
-                                        borderRadius: BorderRadius.circular(999),
-                                        border: Border.all(
-                                          color: const Color(0xFF17191E).withValues(alpha: 0.16),
-                                          width: 0.7,
-                                        ),
-                                      ),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(Icons.swap_horiz_rounded, size: 12, color: Color(0xFFCB190F)),
-                                          SizedBox(width: 2),
-                                          Text(
-                                            '座舱',
-                                            style: TextStyle(
-                                              fontSize: 10.2,
-                                              fontWeight: FontWeight.w700,
-                                              color: Color(0xFF17191E),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                                message: '点按一键切换至暗黑座舱态',
+                                child: Text(
+                                  'NERV // ARCHIVE',
+                                  style: TextStyle(
+                                    fontFamily: 'EvaMatisse',
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.4,
+                                    color: tokens.textPrimary,
+                                  ),
                                 ),
                               ),
                             ),
@@ -715,7 +683,7 @@ class _LightArchiveCell extends StatelessWidget {
                       style: const TextStyle(fontSize: 11.4, color: Color(0xFF56544E)),
                     ),
                   ),
-                  const Icon(Icons.chevron_right_rounded, size: 17, color: Color(0xFF56544E)),
+                  const EvaSharpChevron(color: Color(0xFF56544E), size: 13.5, strokeWidth: 1.9),
                 ],
               ),
               const SizedBox(height: 6),
