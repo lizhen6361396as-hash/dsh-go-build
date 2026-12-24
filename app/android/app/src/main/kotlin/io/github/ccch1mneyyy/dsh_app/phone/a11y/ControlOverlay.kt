@@ -128,6 +128,7 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
 
     /** Last guarded-button verdict, for the debug probe. */
     @Volatile var lastGuardVerdict: String? = null
+        private set
 
     /** Randomly alternates between 明日香 and 绫波丽 for EVA Agent phone-control status pills. */
     private var evaPilot = "明日香"
@@ -145,7 +146,6 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
             .replace("DSH正在", "${evaPilot}正在")
             .replace("DSH ", "$evaPilot ")
     }
-        private set
 
     // ---- main-thread state ----
     private var statusText: String? = null
