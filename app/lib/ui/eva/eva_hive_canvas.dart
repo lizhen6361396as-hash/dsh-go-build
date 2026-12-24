@@ -241,13 +241,21 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
     super.dispose();
   }
 
-  List<_ClusterLayout> _computeLayout(Size size) {
+  static const double _latticeR = 27.5;
+
+  static int _floorDiv2(int v) => v >= 0 ? v ~/ 2 : (v - 1) ~/ 2;
+
+  static Offset _latticeCellCenter(int row, int col, Offset origin, double gdx, double gdy) => Offset(
+    origin.dx + (row.abs().isOdd ? gdx / 2.0 : 0.0) + col * gdx,
+    origin.dy + row * gdy,
+  );
+
+  List<_ClusterLayout> _computeLayout(Size size, Offset latticeOrigin) {
     final devices = widget.model.devices;
     final deviceCount = math.max(1, devices.length);
-    final isSingle = deviceCount <= 1;
-    final hexR = isSingle ? 28.5 : 26.0;
-    final dx = hexR * math.sqrt(3) + 2.5;
-    final dy = hexR * 1.5 + 2.2;
+    const hexR = _latticeR - 1.5;
+    final gdx = _latticeR * math.sqrt(3);
+    final gdy = _latticeR * 1.5;
 
     final grouped = <int, List<HiveCell>>{};
     for (final c in widget.model.cells.values) {
@@ -256,68 +264,92 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
     }
 
     Offset anchorFor(int i) {
-      if (deviceCount <= 1) return Offset(size.width * 0.44, size.height * 0.48);
+      if (deviceCount <= 1) return latticeOrigin;
       if (deviceCount == 2) {
         return i == 0
-            ? Offset(size.width * 0.25, size.height * 0.66)
-            : Offset(size.width * 0.72, size.height * 0.36);
+            ? Offset(size.width * 0.28, latticeOrigin.dy + gdy)
+            : Offset(size.width * 0.72, latticeOrigin.dy - gdy);
       }
       if (deviceCount == 3) {
-        // Exact Unit-03 triangle composition (velon-06a/06b): bottom-left, top-center, mid-right
         return switch (i) {
-          0 => Offset(size.width * 0.22, size.height * 0.70),
-          1 => Offset(size.width * 0.36, size.height * 0.22),
-          _ => Offset(size.width * 0.78, size.height * 0.44),
+          0 => Offset(size.width * 0.24, latticeOrigin.dy + gdy),
+          1 => Offset(size.width * 0.42, latticeOrigin.dy - gdy),
+          _ => Offset(size.width * 0.76, latticeOrigin.dy),
         };
       }
       final angle = -math.pi / 2 + (2 * math.pi * i) / deviceCount;
       return Offset(
-        size.width * (0.50 + 0.30 * math.cos(angle)),
-        size.height * (0.48 + 0.28 * math.sin(angle)),
+        size.width * (0.50 + 0.28 * math.cos(angle)),
+        latticeOrigin.dy + size.height * 0.26 * math.sin(angle),
       );
     }
 
-    Offset axialOffset(_AxialSlot s) => Offset(dx * (s.q + s.r / 2.0), dy * s.r);
-
     final out = <_ClusterLayout>[];
     for (int i = 0; i < deviceCount; i++) {
-      final center = anchorFor(i);
+      final target = anchorFor(i);
       final list = grouped[i] ?? const <HiveCell>[];
       final slots = _allocateTightSlots(list.length);
-      final rawOffsets = [for (final s in slots) axialOffset(s)];
-      // Re-center cluster around anchor so labels sit squarely underneath
-      var cx = 0.0;
-      var cy = 0.0;
-      if (rawOffsets.isNotEmpty) {
-        for (final o in rawOffsets) {
-          cx += o.dx;
-          cy += o.dy;
-        }
-        cx /= rawOffsets.length;
-        cy /= rawOffsets.length;
+
+      // Snap cluster origin to an exact even lattice row so every axial neighbor
+      // lands 1:1 on an exact honeycomb background cell with 0.0px drift.
+      var baseRow = (((target.dy - latticeOrigin.dy) / gdy) / 2.0).round() * 2;
+      var baseCol = ((target.dx - latticeOrigin.dx) / gdx).round();
+
+      // Re-center single-device cluster cleanly around viewport horizontal center
+      if (deviceCount <= 1 && slots.isNotEmpty) {
+        final rawXs = [
+          for (final s in slots)
+            _latticeCellCenter(baseRow + s.r, baseCol + s.q + _floorDiv2(s.r), latticeOrigin, gdx, gdy).dx,
+        ];
+        final avgX = rawXs.reduce((a, b) => a + b) / rawXs.length;
+        baseCol += ((size.width * 0.5 - avgX) / gdx).round();
       }
+
+      // Ensure all cells fit horizontally inside the canvas while staying on-grid
+      if (slots.isNotEmpty) {
+        final rawXs = [
+          for (final s in slots)
+            _latticeCellCenter(baseRow + s.r, baseCol + s.q + _floorDiv2(s.r), latticeOrigin, gdx, gdy).dx,
+        ];
+        final minRawX = rawXs.reduce(math.min);
+        final maxRawX = rawXs.reduce(math.max);
+        if (minRawX < hexR + 8) {
+          baseCol += ((hexR + 8 - minRawX) / gdx).ceil();
+        } else if (maxRawX > size.width - hexR - 8) {
+          baseCol -= ((maxRawX - (size.width - hexR - 8)) / gdx).ceil();
+        }
+        final rawYs = [
+          for (final s in slots)
+            _latticeCellCenter(baseRow + s.r, baseCol + s.q + _floorDiv2(s.r), latticeOrigin, gdx, gdy).dy,
+        ];
+        final minRawY = rawYs.reduce(math.min);
+        if (minRawY < hexR + 10) {
+          baseRow += (((hexR + 10 - minRawY) / gdy) / 2.0).ceil() * 2;
+        }
+      }
+
       final placed = <_PlacedHex>[];
-      var maxY = center.dy + hexR;
-      var minX = center.dx;
-      var maxX = center.dx;
+      var maxY = target.dy + hexR;
+      var minX = target.dx;
+      var maxX = target.dx;
       for (int j = 0; j < list.length; j++) {
-        final pos = Offset(
-          (center.dx + rawOffsets[j].dx - cx).clamp(hexR + 8, size.width - hexR - 8),
-          (center.dy + rawOffsets[j].dy - cy).clamp(hexR + 10, size.height - hexR - 26),
-        );
+        final s = slots[j];
+        final row = baseRow + s.r;
+        final col = baseCol + s.q + _floorDiv2(s.r);
+        final pos = _latticeCellCenter(row, col, latticeOrigin, gdx, gdy);
         placed.add(_PlacedHex(cell: list[j], center: pos, radius: hexR));
         maxY = math.max(maxY, pos.dy + hexR);
         minX = math.min(minX, pos.dx);
         maxX = math.max(maxX, pos.dx);
       }
-      final labelX = placed.isEmpty ? center.dx : (minX + maxX) / 2;
+      final labelX = placed.isEmpty ? target.dx : (minX + maxX) / 2;
       final devName = i < devices.length && devices[i].name.isNotEmpty ? devices[i].name : '这台手机';
       final isDirect = i < devices.length ? devices[i].direct : true;
       out.add(_ClusterLayout(
         deviceIndex: i,
         deviceName: devName,
         isDirect: isDirect,
-        anchor: placed.isEmpty ? center : Offset(labelX, (placed.first.center.dy + placed.last.center.dy) / 2),
+        anchor: placed.isEmpty ? target : Offset(labelX, (placed.first.center.dy + placed.last.center.dy) / 2),
         hexNodes: placed,
         labelPos: Offset(labelX, maxY + 14),
       ));
@@ -333,7 +365,8 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final clusters = _computeLayout(Size(width, baseHeight));
+        final latticeOrigin = Offset(width * 0.5, isSingle ? 92.0 : 122.0);
+        final clusters = _computeLayout(Size(width, baseHeight), latticeOrigin);
         final allPlaced = [for (final c in clusters) ...c.hexNodes];
         var maxBottom = baseHeight - 10;
         for (final c in clusters) {
@@ -368,6 +401,8 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
                     size: Size(width, hexHeight),
                     painter: _EvaHiveCanvasPainter(
                       clusters: clusters,
+                      latticeOrigin: latticeOrigin,
+                      latticeR: _latticeR,
                       pal: widget.pal,
                       selectedCellId: widget.selectedCellId,
                       animation: _anim,
@@ -508,12 +543,16 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
 class _EvaHiveCanvasPainter extends CustomPainter {
   _EvaHiveCanvasPainter({
     required this.clusters,
+    required this.latticeOrigin,
+    required this.latticeR,
     required this.pal,
     required this.selectedCellId,
     required this.animation,
   }) : super(repaint: animation);
 
   final List<_ClusterLayout> clusters;
+  final Offset latticeOrigin;
+  final double latticeR;
   final EvaHivePalette pal;
   final String? selectedCellId;
   final Animation<double> animation;
@@ -559,20 +598,20 @@ class _EvaHiveCanvasPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const gridR = 26.0;
+    final gridR = latticeR;
     final gdx = gridR * math.sqrt(3);
     final gdy = gridR * 1.5;
-    final center = Offset(size.width * 0.5, size.height * 0.48);
+    final center = latticeOrigin;
     final maxR = math.max(size.width, size.height) * 0.72;
     final startRow = ((-center.dy - gridR) / gdy).floor();
     final endRow = ((size.height - center.dy + gridR) / gdy).ceil();
     final startCol = ((-center.dx - gridR) / gdx).floor();
     final endCol = ((size.width - center.dx + gridR) / gdx).ceil();
 
-    // 1) Crisp radial-fading Unit-03 hexagonal honeycomb lattice (clearly visible on OLED & paper)
+    // 1) Crisp radial-fading Unit-03 hexagonal honeycomb lattice (1:1 shared with agent hex tiles)
     for (int row = startRow; row <= endRow; row++) {
       final y = center.dy + row * gdy;
-      final xShift = row.isOdd ? gdx / 2 : 0.0;
+      final xShift = row.abs().isOdd ? gdx / 2.0 : 0.0;
       for (int col = startCol; col <= endCol; col++) {
         final x = center.dx + xShift + col * gdx;
         if (x < -gdx || x > size.width + gdx || y < -gdy || y > size.height + gdy) continue;
@@ -622,10 +661,10 @@ class _EvaHiveCanvasPainter extends CustomPainter {
       }
     }
 
-    // 3) Rounded hex agent tiles with elevated ceramic/OLED depth & amber active halo
+    // 3) Rounded hex agent tiles locked 1:1 into exact honeycomb cells
     for (final cluster in clusters) {
       for (final p in cluster.hexNodes) {
-        final path = _roundedHexPath(p.center, p.radius, cornerFrac: 0.22);
+        final path = _roundedHexPath(p.center, p.radius, cornerFrac: 0.16);
         final isSelected = p.cell.id == selectedCellId;
         final isBusy = p.cell.busy;
         final isWaiting = p.cell.waiting || p.cell.asks.isNotEmpty;
@@ -683,5 +722,9 @@ class _EvaHiveCanvasPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _EvaHiveCanvasPainter old) =>
-      old.clusters != clusters || old.selectedCellId != selectedCellId || old.pal.isDark != pal.isDark;
+      old.clusters != clusters ||
+      old.selectedCellId != selectedCellId ||
+      old.pal.isDark != pal.isDark ||
+      old.latticeOrigin != latticeOrigin ||
+      old.latticeR != latticeR;
 }

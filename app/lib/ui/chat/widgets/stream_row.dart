@@ -33,7 +33,7 @@ abstract final class StreamRow {
   /// 点按高亮溢出到正文外的宽度。
   static const bleed = 8.0;
 
-  /// 行标签(动词、摘要):纯高对比度文字直接落在壁纸上（浅色纯黑 + 柔白晕边，暗色亮白 + 柔暗晕边），不套厚重卡片框。
+  /// 行标签(动词、摘要):纯清晰常规字重无阴影，浅色纯黑、暗色亮白，拒绝发虚发糊与粗体。
   static TextStyle? label(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
@@ -41,19 +41,13 @@ abstract final class StreamRow {
       return theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.3);
     }
     return theme.textTheme.bodyMedium?.copyWith(
-      color: dark ? const Color(0xFFF3F6FC) : const Color(0xFF0E1117),
-      fontWeight: FontWeight.w600,
+      color: dark ? const Color(0xFFF3F6FC) : const Color(0xFF111318),
+      fontWeight: FontWeight.w400,
       height: 1.3,
-      shadows: [
-        Shadow(
-          color: dark ? const Color(0xCC060910) : const Color(0xD8FFFFFF),
-          blurRadius: dark ? 5 : 4,
-        ),
-      ],
     );
   }
 
-  /// 行内细节(命令、路径、思考预览):浅色清晰深黑、暗色清晰银白，带微弱轮廓光晕确保壁纸上无框也一眼看清。
+  /// 行内细节(命令、路径、思考预览):纯清晰常规字重无阴影，浅色深黑、暗色银白。
   static TextStyle? detail(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
@@ -62,15 +56,9 @@ abstract final class StreamRow {
     }
     return theme.textTheme.bodySmall?.copyWith(
       fontSize: 13,
-      fontWeight: FontWeight.w500,
-      color: dark ? const Color(0xFFE0E7F4) : const Color(0xFF141820),
+      fontWeight: FontWeight.w400,
+      color: dark ? const Color(0xFFE0E7F4) : const Color(0xFF1A1E26),
       height: 1.3,
-      shadows: [
-        Shadow(
-          color: dark ? const Color(0xCC060910) : const Color(0xD8FFFFFF),
-          blurRadius: dark ? 5 : 4,
-        ),
-      ],
     );
   }
 }

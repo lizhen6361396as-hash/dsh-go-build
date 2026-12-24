@@ -83,6 +83,7 @@ class MarkdownBody extends StatefulWidget {
     this.reveal = false,
     this.selectable = true,
     this.secondary = false,
+    this.plainInlineCode = false,
     this.repairBareViews = false,
     this.replyTypography = false,
   });
@@ -100,6 +101,9 @@ class MarkdownBody extends StatefulWidget {
 
   /// 次级排版(思考过程):小一号、次级文字色,标题也不抢眼。
   final bool secondary;
+
+  /// 无底框行内代码(思考过程直落壁纸):去掉白/灰底框与描边，仅保留清爽等宽字体。
+  final bool plainInlineCode;
 
   /// 助手回复:模型把 `dsh-ui` 的 JSON 裸着写进正文时,也当成视图画
   /// (见 [fenceBareDshUiViews])。别的 Markdown(文档、说明页)不开。
@@ -134,9 +138,10 @@ class MarkdownBody extends StatefulWidget {
     L10n l10n,
     TableTint tint, {
     bool reply = false,
+    bool plainInlineCode = false,
   }) {
     final cache = (secondary ? _secondaryThemes : _themes).putIfAbsent(
-      '${l10n.localeName}|${tint.name}${reply ? '|reply' : ''}',
+      '${l10n.localeName}|${tint.name}${reply ? '|reply' : ''}${plainInlineCode ? '|plainCode' : ''}',
       () => Expando<GptMarkdownThemeData>('markdownTheme'),
     );
     return cache[theme] ??= _buildTheme(
@@ -145,6 +150,7 @@ class MarkdownBody extends StatefulWidget {
       secondary: secondary,
       tint: tint,
       reply: reply ? theme.extension<DshThemeStyle>() : null,
+      plainInlineCode: plainInlineCode,
     );
   }
 
@@ -154,6 +160,7 @@ class MarkdownBody extends StatefulWidget {
     bool secondary = false,
     TableTint tint = TableTint.follow,
     DshThemeStyle? reply,
+    bool plainInlineCode = false,
   }) {
     final colors = theme.colorScheme;
     final dsh = theme.extension<DshColors>()!;
@@ -202,16 +209,22 @@ class MarkdownBody extends StatefulWidget {
         fontFamily: AppType.monoFamily,
         fontFamilyFallback: AppType.monoFallback,
         fontSizeFactor: 0.875,
-        color: reply?.inlineCodeFg ?? dsh.codeWellFg,
-        backgroundColor: wallpaperInlineCode
+        color: plainInlineCode
+            ? (dark ? const Color(0xFFE6ECF7) : const Color(0xFF141820))
+            : (reply?.inlineCodeFg ?? dsh.codeWellFg),
+        backgroundColor: plainInlineCode
+            ? Colors.transparent
+            : wallpaperInlineCode
             ? (dark ? Colors.white.withValues(alpha: 0.07) : colors.onSurface.withValues(alpha: 0.065))
             : (reply?.inlineCodeBg ?? dsh.codeWellBg),
-        borderColor: wallpaperInlineCode
+        borderColor: plainInlineCode
+            ? Colors.transparent
+            : wallpaperInlineCode
             ? (dark ? Colors.white.withValues(alpha: 0.10) : colors.onSurface.withValues(alpha: 0.10))
             : dsh.codeWellBorder,
-        borderWidth: 0.5,
+        borderWidth: plainInlineCode ? 0 : 0.5,
         borderRadius: const Radius.circular(AppShape.xs),
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+        padding: plainInlineCode ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
       ),
       styleSheet: GptMarkdownStyleSheet(
         blockQuote: BlockQuoteStyle(
@@ -637,12 +650,26 @@ class MarkdownBody extends StatefulWidget {
     return prepareSyntax(normalizeWindowsMarkdownPaths(repaired, prepare: prepareSyntax, html: _markdownHtml));
   }
 
-  static InlineSpan _inlineCodeBuilder(BuildContext context, String code, TextStyle style, InlineCodeStyle codeStyle) =>
-      CodeTextSpan(
-        text: code.replaceAll(_cursorSentinel, ''),
-        codeStyle: codeStyle,
-        style: style.copyWith(fontFeatures: AppType.monoFeatures),
+  static InlineSpan _inlineCodeBuilder(BuildContext context, String code, TextStyle style, InlineCodeStyle codeStyle) {
+    final clean = code.replaceAll(_cursorSentinel, '');
+    if (codeStyle.backgroundColor == Colors.transparent && codeStyle.borderWidth == 0) {
+      return TextSpan(
+        text: clean,
+        style: style.copyWith(
+          fontFamily: codeStyle.fontFamily,
+          fontFamilyFallback: codeStyle.fontFamilyFallback,
+          fontSize: style.fontSize == null ? null : style.fontSize! * 0.90,
+          color: codeStyle.color ?? style.color,
+          fontFeatures: AppType.monoFeatures,
+        ),
       );
+    }
+    return CodeTextSpan(
+      text: clean,
+      codeStyle: codeStyle,
+      style: style.copyWith(fontFeatures: AppType.monoFeatures),
+    );
+  }
 
   @override
   State<MarkdownBody> createState() => _MarkdownBodyState();
@@ -832,7 +859,14 @@ class _MarkdownBodyState extends State<MarkdownBody> {
           );
 
     Widget withTint(TableTint tint) => GptMarkdownTheme(
-      gptThemeData: MarkdownBody._themeFor(theme, widget.secondary, l10n, tint, reply: reply),
+      gptThemeData: MarkdownBody._themeFor(
+        theme,
+        widget.secondary,
+        l10n,
+        tint,
+        reply: reply,
+        plainInlineCode: widget.plainInlineCode,
+      ),
       child: text,
     );
 

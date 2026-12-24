@@ -221,6 +221,7 @@ class _ThinkingPillState extends State<ThinkingPill> {
                 text: widget.reasoning.trim(),
                 streaming: active,
                 secondary: !evaUiBuild,
+                plainInlineCode: evaUiBuild,
                 selectable: false,
               ),
             );
@@ -275,9 +276,13 @@ class ThinkingLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = StreamRow.label(context);
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final muted = style?.color ?? scheme.onSurfaceVariant;
-    final bright = scheme.onSurface;
+    final bright = evaUiBuild
+        ? (dark ? const Color(0xFF7CB8FF) : const Color(0xFF3A75D6))
+        : scheme.onSurface;
     final shimmer = TextShimmer(
       text,
       style: style,
@@ -739,6 +744,7 @@ class _TranslatableReasoningState extends ConsumerState<_TranslatableReasoning> 
         text: showing ? controller.text.trim() : widget.text,
         streaming: widget.active,
         secondary: !evaUiBuild,
+        plainInlineCode: evaUiBuild,
         // 选择区由 _CollapsibleReasoningBody 套在收起手势的外面,单击才收得起来。
         selectable: false,
       ),

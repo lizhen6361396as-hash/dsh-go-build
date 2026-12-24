@@ -315,14 +315,8 @@ class _AssistantMessageState extends State<AssistantMessage> {
                         modelName,
                         style: TextStyle(
                           fontSize: 12.0,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: isDark ? const Color(0xFFF5F7FA) : const Color(0xFF111318),
-                          shadows: [
-                            Shadow(
-                              color: isDark ? const Color(0xCC060910) : const Color(0xD8FFFFFF),
-                              blurRadius: isDark ? 5 : 4,
-                            ),
-                          ],
                         ),
                       ),
                       const SizedBox(width: 6),

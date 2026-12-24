@@ -262,20 +262,9 @@ class _ToolHeader extends StatelessWidget {
     final failed = trail.status == ToolStatus.failed && !blocked && (trail.phone?.fault ?? true);
     final summaryColor = failed
         ? dsh.danger
-        : (evaUiBuild ? (dark ? const Color(0xFFE0E7F4) : const Color(0xFF141820)) : dsh.textTertiary);
-    final summaryShadows = evaUiBuild
-        ? [
-            Shadow(
-              color: dark ? const Color(0xCC060910) : const Color(0xD8FFFFFF),
-              blurRadius: dark ? 5 : 4,
-            ),
-          ]
-        : null;
+        : (evaUiBuild ? (dark ? const Color(0xFFE0E7F4) : const Color(0xFF1A1E26)) : dsh.textTertiary);
     final summaryStyle = code
-        ? AppType.mono(size: 12.5, color: summaryColor, height: 1.3).copyWith(
-            fontWeight: evaUiBuild ? FontWeight.w500 : null,
-            shadows: summaryShadows,
-          )
+        ? AppType.mono(size: 12.5, color: summaryColor, height: 1.3)
         : StreamRow.detail(context)?.copyWith(color: summaryColor);
 
     return Semantics(
