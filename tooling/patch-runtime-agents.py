@@ -36,7 +36,7 @@ def main() -> None:
     manifest0 = json.loads(manifest_path0.read_text(encoding="utf-8"))
     version0 = str(manifest0.get("runtimeVersion", ""))
     base_version = re.sub(r"-agents\d+$", "", version0)
-    new_version = base_version + "-agents8"
+    new_version = base_version + "-agents9"
     info_path = work / "etc/dsh-app/runtime.json"
     if info_path.is_file():
         info = json.loads(info_path.read_text(encoding="utf-8"))
@@ -67,6 +67,16 @@ def main() -> None:
         else:
             shutil.copy2(child, dst, follow_symlinks=False)
     print(f"[agent-bridge] replaced {bridge} from {src}")
+
+    direct_dst = work / "opt/dsh-go/direct"
+    direct_src = Path("runtime/direct")
+    if direct_dst.is_dir():
+        for fname in ("tawcroot-realpath.mjs", "proot-dns.mjs"):
+            fsrc = direct_src / fname
+            if fsrc.is_file():
+                shutil.copy2(fsrc, direct_dst / fname)
+                os.chmod(direct_dst / fname, 0o644)
+        print(f"[agent-bridge] overlaid tawcroot-realpath.mjs & proot-dns.mjs into {direct_dst}")
 
     entries = []
     for root, dirs, files in os.walk(work):
