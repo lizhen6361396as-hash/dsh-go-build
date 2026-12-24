@@ -306,37 +306,52 @@ class _AssistantMessageState extends State<AssistantMessage> {
               children: [
                 Padding(
                   padding: const EdgeInsets.only(bottom: 5),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      EvaModelBrandIcon(kind: modelName, size: 16, showBg: false, isDark: isDark),
-                      const SizedBox(width: 6),
-                      Text(
-                        modelName,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: resolved.textSecondary,
-                        ),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(7, 3, 7, 3),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF0E131D).withValues(alpha: 0.82)
+                          : const Color(0xFFFDFBF6).withValues(alpha: 0.90),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.14)
+                            : const Color(0xFF14171D).withValues(alpha: 0.12),
+                        width: 0.8,
                       ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: resolved.accentSecondary.withValues(alpha: isDark ? 0.18 : 0.12),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          resolved.codeBadge,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        EvaModelBrandIcon(kind: modelName, size: 16, showBg: false, isDark: isDark),
+                        const SizedBox(width: 6),
+                        Text(
+                          modelName,
                           style: TextStyle(
-                            fontFamily: 'JetBrainsMono',
-                            fontSize: 9.2,
+                            fontSize: 12.0,
                             fontWeight: FontWeight.w700,
-                            color: resolved.accentSecondary,
+                            color: isDark ? const Color(0xFFF5F7FA) : const Color(0xFF111318),
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: resolved.accentSecondary.withValues(alpha: isDark ? 0.22 : 0.14),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            resolved.codeBadge,
+                            style: TextStyle(
+                              fontFamily: 'JetBrainsMono',
+                              fontSize: 9.2,
+                              fontWeight: FontWeight.w800,
+                              color: isDark ? resolved.accentSecondary : const Color(0xFF111318),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 SizedBox(

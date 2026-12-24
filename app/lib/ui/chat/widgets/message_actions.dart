@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../speech/read_aloud.dart';
+import '../../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../common/bleed.dart';
 import '../../common/fluid_bits.dart';
 import '../../theme/app_icons.dart';
@@ -103,8 +104,12 @@ class _ReplyActionRowState extends State<ReplyActionRow> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = Theme.of(context).colorScheme;
-    final muted = DshColors.of(context).textTertiary;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
+    final muted = evaUiBuild
+        ? (dark ? const Color(0xFFE8ECF4) : const Color(0xFF161920))
+        : DshColors.of(context).textTertiary;
     final fluid = AppMotion.fluid(context);
     // 36 的圆钮、20 的图标:图标四周各 8,和 Bleed 的 8 一起让第一个图标
     // 贴正文左缘、脚注的箭头贴正文右缘。
@@ -207,21 +212,39 @@ class _ReplyActionRowState extends State<ReplyActionRow> {
       ],
     );
     final trailing = widget.trailing;
+    final row = Row(
+      children: [
+        icons,
+        if (trailing != null) ...[
+          const SizedBox(width: 8),
+          Expanded(
+            child: Align(alignment: Alignment.centerRight, child: trailing),
+          ),
+        ],
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Bleed(
         horizontal: 8,
-        child: Row(
-          children: [
-            icons,
-            if (trailing != null) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: Align(alignment: Alignment.centerRight, child: trailing),
+        child: !evaUiBuild
+            ? row
+            : Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                decoration: BoxDecoration(
+                  color: dark
+                      ? const Color(0xFF0E131D).withValues(alpha: 0.72)
+                      : const Color(0xFFFDFBF6).withValues(alpha: 0.82),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: dark
+                        ? Colors.white.withValues(alpha: 0.10)
+                        : const Color(0xFF17191E).withValues(alpha: 0.09),
+                    width: 0.75,
+                  ),
+                ),
+                child: row,
               ),
-            ],
-          ],
-        ),
       ),
     );
   }

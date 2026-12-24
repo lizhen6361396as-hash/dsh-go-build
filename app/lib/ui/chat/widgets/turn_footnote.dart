@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../plugins/native/native_model.dart' show NativeTurnNotes;
+import '../../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../plugins/native/native_tone.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
@@ -47,9 +48,18 @@ class TurnFootnote extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final dsh = DshColors.of(context);
+    final fg = evaUiBuild
+        ? (dark ? const Color(0xFFEEF2F8) : const Color(0xFF14171D))
+        : dsh.textTertiary;
     final style = AppType.tabular(
-      theme.textTheme.labelSmall!.copyWith(fontSize: 12, color: dsh.textTertiary, height: 1.3),
+      theme.textTheme.labelSmall!.copyWith(
+        fontSize: 12,
+        fontWeight: evaUiBuild ? FontWeight.w600 : null,
+        color: fg,
+        height: 1.3,
+      ),
     );
     final notes = this.notes;
     final options = variants(trace, note: notes?.text);
@@ -79,7 +89,7 @@ class TurnFootnote extends StatelessWidget {
                           ? _noted(text, notes, style, dsh)
                           : Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: style),
                     ),
-                    Icon(AppIcons.disclosure, size: 16, color: dsh.textTertiary),
+                    Icon(AppIcons.disclosure, size: 16, color: fg),
                   ],
                 );
               },

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
+import '../../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../common/expand_reveal.dart';
 import '../../common/fluid_bits.dart';
 import '../../common/smooth_size.dart';
@@ -179,7 +180,8 @@ class _ToolRowState extends State<ToolRow> {
     // callback through [_tapHeader].
     if (_header?.heading != heading) _header = _ToolHeader(heading: heading, onTap: _tapHeader);
     final inlineImages = widget.card == ToolCardPlacement.inline && v.hasInlineImagePreview;
-    return Column(
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -224,6 +226,21 @@ class _ToolRowState extends State<ToolRow> {
             ),
           ),
       ],
+    );
+    if (!evaUiBuild) return content;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      decoration: BoxDecoration(
+        color: dark
+            ? const Color(0xFF0E131D).withValues(alpha: 0.70)
+            : const Color(0xFFFDFBF6).withValues(alpha: 0.82),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: dark ? Colors.white.withValues(alpha: 0.11) : const Color(0xFF17191E).withValues(alpha: 0.09),
+          width: 0.8,
+        ),
+      ),
+      child: content,
     );
   }
 }

@@ -240,10 +240,11 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 11.2,
+                                fontWeight: FontWeight.w600,
                                 color: widget.status.tone == StatusTone.warn
                                     ? tokens.semanticWarning
-                                    : tokens.textSecondary,
+                                    : (isDark ? const Color(0xFFE2E8F2) : const Color(0xFF1A1E26)),
                               ),
                             ),
                           ),

@@ -163,48 +163,6 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
   /// How the last turn ended, for the header's live region.
   String? _spoken;
 
-  /// Non-blocking proxy/node mismatch reminder acknowledged for this session view.
-  bool _agyClashWarnConfirmed = false;
-
-  Future<bool> _confirmAntigravityProxyIfNeeded() async {
-    if (_agyClashWarnConfirmed) return true;
-    final conn = ref.read(activeConnectionProvider).value;
-    if (conn == null) return true;
-    final channel = conn.client.openAgentChannel();
-    Map<String, dynamic>? clash;
-    try {
-      final raw = await channel.request('antigravity-risk-audit', {});
-      if (raw is Map && raw['clash'] is Map) {
-        clash = Map<String, dynamic>.from(raw['clash'] as Map);
-      }
-    } catch (_) {
-      return true;
-    } finally {
-      await channel.dispose();
-    }
-    if (clash == null || clash['ok'] == true || !mounted) return true;
-    final title = (clash['title'] ?? '代理节点状态异常').toString();
-    final detail = (clash['detail'] ?? '未检测到预期代理节点').toString();
-    final proceed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('代理节点提醒'),
-        content: Text(
-          '$title\n$detail\n\n请确认当前已开启代理且出口为固定干净节点（如 GCP-俄勒冈-Reality / 美国635 中继 AI），避免裸连或使用公共脏 IP。\n\n此项仅作提醒，确认代理正常后即可继续发送。',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('确认继续')),
-        ],
-      ),
-    );
-    if (proceed == true) {
-      _agyClashWarnConfirmed = true;
-      return true;
-    }
-    return false;
-  }
-
   @override
   void initState() {
     super.initState();
@@ -385,9 +343,6 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
       if (palette case PaletteMatches(:final commands, typed: true) when commands.isNotEmpty) {
         return _pick(commands.first);
       }
-    }
-    if (view.backendId == 'acp:agy' && !await _confirmAntigravityProxyIfNeeded()) {
-      return;
     }
     _input.clear();
     if (question != null) {
