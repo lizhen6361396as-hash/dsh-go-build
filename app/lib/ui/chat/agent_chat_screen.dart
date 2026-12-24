@@ -1067,6 +1067,18 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                                           ),
                                       ],
                                     )
+                                  : connected
+                                  ? EvaActionPill(
+                                      icon: Icons.play_arrow_rounded,
+                                      label: '继续',
+                                      accent: evaTokens.accentPrimary,
+                                      onTap: () {
+                                        _input.text = '继续';
+                                        unawaited(
+                                          _send(view.running && view.queuesWhileRunning ? SendMode.queue : SendMode.now),
+                                        );
+                                      },
+                                    )
                                   : null,
                               onTap: () {
                                 unawaited(

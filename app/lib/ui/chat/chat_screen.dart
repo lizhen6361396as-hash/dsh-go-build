@@ -2492,6 +2492,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                               ),
                                             ],
                                           )
+                                        : !readOnly && connected
+                                        ? EvaActionPill(
+                                            icon: Icons.play_arrow_rounded,
+                                            label: '继续',
+                                            accent: evaTokens.accentPrimary,
+                                            onTap: () {
+                                              _input.text = '继续';
+                                              unawaited(_send(mode: running ? SendMode.queue : SendMode.now));
+                                            },
+                                          )
                                         : null,
                                     onTap: () {
                                       unawaited(
