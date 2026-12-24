@@ -42,9 +42,10 @@ class EvaAppShell extends ConsumerStatefulWidget {
 class _EvaAppShellState extends ConsumerState<EvaAppShell> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  /// When in EVA mode inside Tab 0 (`01 对话`), toggles between `EvaNervHomeScreen`
-  /// (`false`) and the unified single-chat list `EvaInboxTab` (`true`).
+  /// Inside Tab 0, tracks whether user is on Home (`0`), Single Chat List (`1`), or Agent Cores (`3`).
+  /// Tab 1 (`EvaShellTab.hive`) maps to dock slot `2` (`指揮部`).
   bool _inSingleChatList = false;
+  bool _inCoresTab = false;
   bool _focusSearchOnOpen = false;
 
   @override
@@ -95,7 +96,20 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
     Feel.tick();
     setState(() {
       _inSingleChatList = true;
+      _inCoresTab = false;
       _focusSearchOnOpen = openSearch;
+    });
+  }
+
+  void _enterCoresTab() {
+    Feel.tick();
+    if (ref.read(evaUiProvider).activeTab != EvaShellTab.chat) {
+      ref.read(evaUiProvider.notifier).setActiveTab(EvaShellTab.chat);
+    }
+    setState(() {
+      _inCoresTab = true;
+      _inSingleChatList = false;
+      _focusSearchOnOpen = false;
     });
   }
 
@@ -103,6 +117,7 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
     Feel.tick();
     setState(() {
       _inSingleChatList = false;
+      _inCoresTab = false;
       _focusSearchOnOpen = false;
     });
   }
@@ -116,10 +131,11 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
     final chatPending = ref.watch(pendingInteractionsProvider.select((m) => m.length));
     final hivePending = ref.watch(hiveProvider.select((m) => m.rooms.where((r) => r.question != null).length));
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final showChatList = eva.isStandard || _inSingleChatList;
+    final showCores = tabIndex == 0 && _inCoresTab;
+    final showChatList = !showCores && (eva.isStandard || _inSingleChatList);
     // Unified 5-slot 45° EVA Tactical Dock across Home (0), Chat List (1), Hive (2), and Core (3).
     final showBottomDock = !keyboardOpen;
-    final activeDockSlot = tabIndex == 1 ? 2 : (showChatList ? 1 : 0);
+    final activeDockSlot = tabIndex == 1 ? 2 : (showCores ? 3 : (showChatList ? 1 : 0));
 
     return PopScope(
       canPop: false,
@@ -133,7 +149,7 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
           ref.read(evaUiProvider.notifier).setActiveTab(EvaShellTab.chat);
           return;
         }
-        if (eva.isEva && _inSingleChatList) {
+        if (_inCoresTab || (eva.isEva && _inSingleChatList)) {
           _backToNervHome();
           return;
         }
@@ -163,7 +179,13 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
                     child: child,
                   ),
                 ),
-                child: showChatList
+                child: showCores
+                    ? EvaAgentSwitchPage(
+                        key: const ValueKey('eva-cores-tab'),
+                        onOpenDrawer: _openDrawer,
+                        embedded: true,
+                      )
+                    : showChatList
                     ? EvaInboxTab(
                         key: const ValueKey('eva-inbox-list'),
                         onOpenDrawer: _openDrawer,
@@ -180,6 +202,7 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
                           Feel.tick();
                           ref.read(evaUiProvider.notifier).setActiveTab(EvaShellTab.hive);
                         },
+                        onOpenCores: _enterCoresTab,
                       ),
               ),
             ),
@@ -202,12 +225,11 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
                   if (tabIndex != 0) {
                     ref.read(evaUiProvider.notifier).setActiveTab(EvaShellTab.chat);
                   }
-                  if (eva.isEva) {
-                    setState(() {
-                      _inSingleChatList = false;
-                      _focusSearchOnOpen = false;
-                    });
-                  }
+                  setState(() {
+                    _inCoresTab = false;
+                    _inSingleChatList = false;
+                    _focusSearchOnOpen = false;
+                  });
                 },
                 onSelectChat: () {
                   Feel.tick();
@@ -215,22 +237,17 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
                     ref.read(evaUiProvider.notifier).setActiveTab(EvaShellTab.chat);
                   }
                   setState(() {
+                    _inCoresTab = false;
                     _inSingleChatList = true;
                     _focusSearchOnOpen = false;
                   });
                 },
                 onSelectHive: () {
                   Feel.tick();
+                  setState(() => _inCoresTab = false);
                   ref.read(evaUiProvider.notifier).setActiveTab(EvaShellTab.hive);
                 },
-                onSelectCores: () {
-                  Feel.tick();
-                  unawaited(
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => EvaAgentSwitchPage(onOpenDrawer: _openDrawer)),
-                    ),
-                  );
-                },
+                onSelectCores: _enterCoresTab,
                 onTapNew: () => unawaited(showEvaCombatCoresSheet(context, ref, tokens: tokens)),
               ),
       ),

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
+import '../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../state/hive_state.dart';
 import '../common/expand_reveal.dart';
 import '../theme/app_icons.dart';
@@ -104,12 +105,28 @@ class _RoomBoardState extends State<RoomBoard> {
                     children: [
                       Row(
                         children: [
-                          Expanded(
-                            child: Text(
-                              l10n.roomBoard,
-                              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                          Text(
+                            l10n.roomBoard,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontSize: evaUiBuild ? 15.5 : null,
                             ),
                           ),
+                          if (evaUiBuild) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              'MAGI · 03',
+                              style: TextStyle(
+                                fontFamily: 'JetBrainsMono',
+                                fontSize: 10.2,
+                                fontWeight: FontWeight.w700,
+                                color: theme.brightness == Brightness.dark
+                                    ? const Color(0xFFFFB32B)
+                                    : const Color(0xFF837F77),
+                              ),
+                            ),
+                          ],
+                          const Spacer(),
                           Text(l10n.roomProgress(tasks.length, room.done), style: quiet),
                           const SizedBox(width: 6),
                           AnimatedRotation(
@@ -120,7 +137,7 @@ class _RoomBoardState extends State<RoomBoard> {
                           ),
                         ],
                       ),
-                      HiveSegments(room.view),
+                      HiveSegments(room.view, height: evaUiBuild ? 5.5 : 4),
                       // Folded, it still says what is going on now.
                       ExpandReveal(
                         open: _folded,
@@ -177,8 +194,21 @@ class _RoomTaskListState extends State<RoomTaskList> {
   bool _adding = false;
 
   @override
+  void initState() {
+    super.initState();
+    if (evaUiBuild) {
+      // Auto-expand the active working task so steps show directly like Unit-03 (velon-07a/07b)
+      final active = widget.room.view.tasks.values
+          .where((t) => t.state == RoomTaskState.doing && t.steps.isNotEmpty)
+          .firstOrNull;
+      _open = active?.id;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n, theme = Theme.of(context), room = widget.room, tasks = room.view.tasks.values.toList();
+    final isDark = theme.brightness == Brightness.dark;
     final quiet = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: widget.most),
@@ -196,6 +226,8 @@ class _RoomTaskListState extends State<RoomTaskList> {
                 now: widget.now,
                 onTap: () => setState(() => _open = _open == task.id ? null : task.id),
               ),
+              if (evaUiBuild && task.state == RoomTaskState.need && room.source.watch != null)
+                _InlineApprovalCard(task: task, room: room, watch: room.source.watch!),
               ExpandReveal(
                 key: ValueKey('${task.id}+'),
                 open: _open == task.id,
@@ -204,7 +236,7 @@ class _RoomTaskListState extends State<RoomTaskList> {
             ],
             if (room.source.watch case final watch?)
               Padding(
-                padding: const EdgeInsets.fromLTRB(15, 4, 15, 4),
+                padding: const EdgeInsets.fromLTRB(15, 6, 15, 6),
                 child: _adding
                     ? HiveInput(
                         height: 36,
@@ -224,16 +256,148 @@ class _RoomTaskListState extends State<RoomTaskList> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 4),
                             child: Row(
-                              spacing: 9,
+                              spacing: 8,
                               children: [
-                                Icon(AppIcons.add, size: 16, color: DshColors.of(context).textTertiary),
-                                Text(l10n.roomAddTask, style: quiet),
+                                Icon(
+                                  AppIcons.add,
+                                  size: 16,
+                                  color: evaUiBuild
+                                      ? (isDark ? const Color(0xFF9EA6B4) : const Color(0xFFCB190F))
+                                      : DshColors.of(context).textTertiary,
+                                ),
+                                Text(
+                                  l10n.roomAddTask,
+                                  style: evaUiBuild
+                                      ? theme.textTheme.bodySmall?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark ? const Color(0xFF9EA6B4) : const Color(0xFFCB190F),
+                                        )
+                                      : quiet,
+                                ),
                               ],
                             ),
                           ),
                         ),
                       ),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Inline rose-tinted approval card rendered directly inside the Kanban (1:1 velon-07a/07b).
+class _InlineApprovalCard extends StatefulWidget {
+  const _InlineApprovalCard({required this.task, required this.room, required this.watch});
+
+  final RoomTask task;
+  final HiveRoom room;
+  final HiveWatch watch;
+
+  @override
+  State<_InlineApprovalCard> createState() => _InlineApprovalCardState();
+}
+
+class _InlineApprovalCardState extends State<_InlineApprovalCard> {
+  bool _other = false;
+
+  Future<bool> _answer(String text) {
+    Feel.press();
+    return hiveTry(context, () => widget.watch.answer(widget.room.id, widget.task.id, text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final task = widget.task;
+    final primaryBg = isDark ? const Color(0xFFF5A623) : const Color(0xFFC22720);
+    final primaryFg = isDark ? const Color(0xFF171308) : Colors.white;
+    final secondaryBg = isDark ? const Color(0xFF1E232E) : const Color(0xFFEBE6DC);
+    final secondaryFg = isDark ? const Color(0xFFE2E6EF) : const Color(0xFF2C2E34);
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(36, 4, 14, 8),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1C0F12) : const Color(0xFFFDF2F0),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFFCB190F).withValues(alpha: isDark ? 0.34 : 0.22),
+          width: 0.9,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(width: 3.5, color: const Color(0xFFCB190F)),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(11, 9, 11, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 9,
+                  children: [
+                    Text(
+                      task.question ?? task.title,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.2,
+                      ),
+                    ),
+                    if (task.options.isEmpty || _other)
+                      HiveInput(height: 36, hint: l10n.roomOther, onSend: _answer)
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 7,
+                        children: [
+                          for (int i = 0; i < task.options.length; i++)
+                            GestureDetector(
+                              onTap: () => unawaited(_answer(task.options[i])),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: i == 0 ? primaryBg : secondaryBg,
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                child: Text(
+                                  task.options[i],
+                                  style: TextStyle(
+                                    fontSize: 12.6,
+                                    fontWeight: FontWeight.w700,
+                                    color: i == 0 ? primaryFg : secondaryFg,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          GestureDetector(
+                            onTap: () => setState(() => _other = true),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: secondaryBg,
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Text(
+                                l10n.roomOther,
+                                style: TextStyle(
+                                  fontSize: 12.2,
+                                  fontWeight: FontWeight.w600,
+                                  color: secondaryFg,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),

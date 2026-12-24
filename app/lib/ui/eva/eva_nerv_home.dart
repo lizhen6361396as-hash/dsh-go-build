@@ -34,12 +34,14 @@ class EvaNervHomeScreen extends ConsumerStatefulWidget {
     required this.onOpenChats,
     required this.onOpenSearch,
     required this.onOpenHive,
+    this.onOpenCores,
   });
 
   final VoidCallback onOpenDrawer;
   final VoidCallback onOpenChats;
   final VoidCallback onOpenSearch;
   final VoidCallback onOpenHive;
+  final VoidCallback? onOpenCores;
 
   @override
   ConsumerState<EvaNervHomeScreen> createState() => _EvaNervHomeScreenState();
@@ -47,6 +49,7 @@ class EvaNervHomeScreen extends ConsumerStatefulWidget {
 
 class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with WidgetsBindingObserver {
   EvaDevicePower _power = EvaDevicePower.unavailable;
+  StreamSubscription<EvaDevicePower>? _powerSub;
   Timer? _powerTimer;
 
   @override
@@ -54,7 +57,14 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_refreshPower());
-    _powerTimer = Timer.periodic(const Duration(seconds: 45), (_) => unawaited(_refreshPower()));
+    // Instant real-time BroadcastReceiver stream for USB plug/unplug (`INTERNAL ⇄ EXTERNAL`)
+    try {
+      _powerSub = EvaPowerReader.watch().listen(
+        _applyPower,
+        onError: (_) {},
+      );
+    } catch (_) {}
+    _powerTimer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(_refreshPower()));
   }
 
   @override
@@ -66,19 +76,25 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
 
   @override
   void dispose() {
+    unawaited(_powerSub?.cancel());
     _powerTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  Future<void> _refreshPower() async {
-    final next = await EvaPowerReader.read();
+  void _applyPower(EvaDevicePower next) {
     if (!mounted) return;
+    if (next.level == null && next.isExternalPower == null) return;
     if (next.level != _power.level ||
         next.isExternalPower != _power.isExternalPower ||
         next.isCharging != _power.isCharging) {
       setState(() => _power = next);
     }
+  }
+
+  Future<void> _refreshPower() async {
+    final next = await EvaPowerReader.read();
+    _applyPower(next);
   }
 
   void _push(BuildContext context, Widget page) {
@@ -140,7 +156,7 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
             onOpenDrawer: widget.onOpenDrawer,
             onOpenChats: widget.onOpenChats,
             onOpenHive: widget.onOpenHive,
-            onOpenCores: () => _push(context, EvaAgentSwitchPage(onOpenDrawer: widget.onOpenDrawer)),
+            onOpenCores: widget.onOpenCores ?? () => _push(context, EvaAgentSwitchPage(onOpenDrawer: widget.onOpenDrawer)),
             onOpenEngine: () => _push(context, const EngineScreen()),
             onOpenGuard: () => _push(context, const AntigravityRiskGuardPage()),
             onOpenMemory: () => _push(context, const EvaMemoryPage()),
@@ -162,7 +178,7 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
             onOpenChats: widget.onOpenChats,
             onOpenSearch: widget.onOpenSearch,
             onOpenHive: widget.onOpenHive,
-            onOpenCores: () => _push(context, EvaAgentSwitchPage(onOpenDrawer: widget.onOpenDrawer)),
+            onOpenCores: widget.onOpenCores ?? () => _push(context, EvaAgentSwitchPage(onOpenDrawer: widget.onOpenDrawer)),
             onOpenEngine: () => _push(context, const EngineScreen()),
             onOpenGuard: () => _push(context, const AntigravityRiskGuardPage()),
             onOpenMemory: () => _push(context, const EvaMemoryPage()),

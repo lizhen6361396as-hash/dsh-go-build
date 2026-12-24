@@ -290,19 +290,28 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                     ),
                   ),
 
-                  // 2) Middle 27%: Full-bleed Matte Vermilion Poster Block (`01 終端對話` + ceramic ENTER ▸)
+                  // 2) Middle 27%: Full-bleed Matte Vermilion Poster Block (1:1 velon-01-light-home-v3.png)
                   Expanded(
                     flex: 27,
                     child: Material(
-                      color: const Color(0xFFCB190F),
+                      color: const Color(0xFFBC1710),
                       child: InkWell(
                         onTap: widget.onOpenChats,
                         splashColor: Colors.white.withValues(alpha: 0.16),
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [Color(0xFFC41810), Color(0xFFB3140D), Color(0xFFA5110B)],
+                                ),
+                              ),
+                            ),
                             Opacity(
-                              opacity: 0.14,
+                              opacity: 0.12,
                               child: Image.asset(
                                 'assets/eva/nerv-vermilion-plate.jpg',
                                 fit: BoxFit.cover,
@@ -312,7 +321,7 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                               ),
                             ),
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+                              padding: const EdgeInsets.fromLTRB(18, 9, 18, 10),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -325,19 +334,19 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                                           fontSize: 9.8,
                                           fontWeight: FontWeight.w700,
                                           letterSpacing: 1.0,
-                                          color: Colors.white.withValues(alpha: 0.72),
+                                          color: Colors.white.withValues(alpha: 0.78),
                                         ),
                                       ),
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Container(
                                           height: 0.75,
-                                          color: Colors.white.withValues(alpha: 0.28),
+                                          color: Colors.white.withValues(alpha: 0.36),
                                         ),
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 6),
+                                  const SizedBox(height: 5),
                                   Expanded(
                                     child: Row(
                                       crossAxisAlignment: CrossAxisAlignment.center,
@@ -350,17 +359,32 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                const Text(
-                                                  '01',
-                                                  style: TextStyle(
-                                                    fontFamily: 'EvaMatisse',
-                                                    fontSize: 54,
-                                                    fontWeight: FontWeight.w900,
-                                                    height: 0.96,
-                                                    letterSpacing: -1.2,
-                                                    color: Colors.white,
-                                                    fontFeatures: [FontFeature.tabularFigures()],
-                                                  ),
+                                                Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                                  children: [
+                                                    const Text(
+                                                      '01',
+                                                      style: TextStyle(
+                                                        fontFamily: 'EvaMatisse',
+                                                        fontSize: 56,
+                                                        fontWeight: FontWeight.w900,
+                                                        height: 0.94,
+                                                        letterSpacing: -1.2,
+                                                        color: Colors.white,
+                                                        fontFeatures: [FontFeature.tabularFigures()],
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 10),
+                                                    Padding(
+                                                      padding: const EdgeInsets.only(bottom: 6),
+                                                      child: EvaHazardStripe(
+                                                        width: 24,
+                                                        height: 11,
+                                                        color: Colors.white.withValues(alpha: 0.42),
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
                                                 const SizedBox(height: 4),
                                                 Row(
@@ -371,32 +395,32 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                                                       '終端對話',
                                                       style: TextStyle(
                                                         fontFamily: 'EvaMatisse',
-                                                        fontSize: 27,
+                                                        fontSize: 28,
                                                         fontWeight: FontWeight.w900,
-                                                        height: 1.04,
+                                                        height: 1.02,
                                                         color: Colors.white,
                                                       ),
                                                     ),
-                                                    const SizedBox(width: 9),
+                                                    const SizedBox(width: 10),
                                                     Padding(
                                                       padding: const EdgeInsets.only(bottom: 4),
                                                       child: EvaHazardStripe(
-                                                        width: 24,
-                                                        height: 8.5,
-                                                        color: Colors.white.withValues(alpha: 0.30),
+                                                        width: 30,
+                                                        height: 10,
+                                                        color: Colors.white.withValues(alpha: 0.44),
                                                       ),
                                                     ),
                                                   ],
                                                 ),
-                                                const SizedBox(height: 4),
+                                                const SizedBox(height: 5),
                                                 Text(
                                                   widget.totalSingleChats > 0
                                                       ? '與指揮系統進行對話 · 共 ${widget.totalSingleChats} 條單聊'
                                                       : '與指揮系統進行對話',
                                                   style: TextStyle(
-                                                    fontSize: 12.2,
+                                                    fontSize: 12.6,
                                                     fontWeight: FontWeight.w600,
-                                                    color: Colors.white.withValues(alpha: 0.88),
+                                                    color: Colors.white.withValues(alpha: 0.90),
                                                   ),
                                                 ),
                                               ],
@@ -422,28 +446,44 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                                                 ),
                                               ],
                                             ),
-                                            // Crisp solid ceramic-white 45° chamfered ENTER trigger key
+                                            // Sculpted 3D metallic-ceramic hexagonal ENTER ▸ trigger (1:1 velon-01-light-home-v3.png)
                                             EvaChamferBox.all(
-                                              cut: 7,
-                                              color: const Color(0xFFFFFEFA),
-                                              borderColor: Colors.white,
-                                              borderWidth: 0.8,
-                                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                              cut: 10,
+                                              gradient: const LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                colors: [Color(0xFFFDFBF6), Color(0xFFEBE6DB), Color(0xFFE2DDD0)],
+                                              ),
+                                              borderGradient: const LinearGradient(
+                                                begin: Alignment.topLeft,
+                                                end: Alignment.bottomRight,
+                                                colors: [Color(0xFFFFFFFF), Color(0xFFC8C2B6)],
+                                              ),
+                                              borderWidth: 1.4,
+                                              innerBevelColor: Colors.white.withValues(alpha: 0.72),
+                                              shadows: [
+                                                BoxShadow(
+                                                  color: Colors.black.withValues(alpha: 0.28),
+                                                  blurRadius: 10,
+                                                  offset: const Offset(0, 4),
+                                                ),
+                                              ],
+                                              padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 7.5),
                                               child: const Row(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
                                                   Text(
                                                     'ENTER',
                                                     style: TextStyle(
-                                                      fontFamily: 'JetBrainsMono',
-                                                      fontSize: 11.5,
-                                                      fontWeight: FontWeight.w800,
-                                                      letterSpacing: 1.1,
-                                                      color: Color(0xFF17191E),
+                                                      fontFamily: 'EvaMatisse',
+                                                      fontSize: 13.5,
+                                                      fontWeight: FontWeight.w900,
+                                                      letterSpacing: 0.9,
+                                                      color: Color(0xFF42454D),
                                                     ),
                                                   ),
-                                                  SizedBox(width: 4),
-                                                  Icon(Icons.play_arrow_rounded, size: 13, color: Color(0xFFCB190F)),
+                                                  SizedBox(width: 5),
+                                                  Icon(Icons.play_arrow_rounded, size: 13.5, color: Color(0xFF42454D)),
                                                 ],
                                               ),
                                             ),
@@ -451,6 +491,12 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                                         ),
                                       ],
                                     ),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Container(
+                                    height: 0.75,
+                                    margin: const EdgeInsets.only(right: 112),
+                                    color: Colors.white.withValues(alpha: 0.26),
                                   ),
                                 ],
                               ),
@@ -511,19 +557,19 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
 
   Widget _vermilionChamferTag(String label) {
     return EvaChamferBox.all(
-      cut: 5,
-      color: const Color(0xFF9F120A).withValues(alpha: 0.55),
-      borderColor: Colors.white.withValues(alpha: 0.42),
-      borderWidth: 0.75,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      cut: 8,
+      color: const Color(0xFF8C0F08).withValues(alpha: 0.56),
+      borderColor: Colors.white.withValues(alpha: 0.62),
+      borderWidth: 0.9,
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4.5),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 74),
+        constraints: const BoxConstraints(minWidth: 78),
         child: Text(
           label,
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontFamily: 'JetBrainsMono',
-            fontSize: 10.5,
+            fontSize: 10.8,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.4,
             color: Colors.white,
@@ -560,29 +606,43 @@ class _LightArchiveCell extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: EvaChamferBox(
-          tl: 11,
-          tr: 4,
-          br: 11,
-          bl: 4,
-          color: const Color(0xFFFFFEFA),
-          borderColor: const Color(0xFF17191E).withValues(alpha: 0.09),
-          borderWidth: 0.85,
-          topHighlight: Colors.white.withValues(alpha: 0.90),
+          tl: 14,
+          tr: 14,
+          br: 7,
+          bl: 7,
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFFAF8F2), Color(0xFFF3EFE6), Color(0xFFECE7DC)],
+          ),
+          borderGradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFFFFFFF), Color(0xFFD8D2C5)],
+          ),
+          borderWidth: 1.25,
+          topHighlight: Colors.white,
+          innerBevelColor: Colors.white.withValues(alpha: 0.76),
           shadows: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.055),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
+              color: const Color(0xFF1A1610).withValues(alpha: 0.10),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+            BoxShadow(
+              color: const Color(0xFF1A1610).withValues(alpha: 0.05),
+              blurRadius: 3,
+              offset: const Offset(0, 1.5),
             ),
           ],
-          padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+          padding: const EdgeInsets.fromLTRB(14, 10, 12, 9),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Row(
                 children: [
-                  Container(width: 5, height: 5, color: dotColor),
+                  Container(width: 5.5, height: 5.5, color: dotColor),
                   const SizedBox(width: 6),
                   Text(
                     code,
@@ -591,7 +651,7 @@ class _LightArchiveCell extends StatelessWidget {
                       fontSize: 9.2,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.6,
-                      color: Color(0xFF837F77),
+                      color: Color(0xFF7A766E),
                     ),
                   ),
                   const Spacer(),
@@ -614,29 +674,29 @@ class _LightArchiveCell extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               Text(
                 number,
                 style: const TextStyle(
                   fontFamily: 'EvaMatisse',
-                  fontSize: 36,
+                  fontSize: 40,
                   fontWeight: FontWeight.w900,
                   height: 0.96,
-                  letterSpacing: -0.8,
-                  color: Color(0xFF17191E),
+                  letterSpacing: -0.9,
+                  color: Color(0xFF1C2026),
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               Text(
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontFamily: 'EvaMatisse',
-                  fontSize: 17.5,
+                  fontSize: 18.5,
                   fontWeight: FontWeight.w900,
-                  color: Color(0xFF17191E),
+                  color: Color(0xFF1C2026),
                 ),
               ),
               const SizedBox(height: 2),
@@ -647,17 +707,17 @@ class _LightArchiveCell extends StatelessWidget {
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11.0, color: Color(0xFF54524C)),
+                      style: const TextStyle(fontSize: 11.4, color: Color(0xFF56544E)),
                     ),
                   ),
-                  const Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF54524C)),
+                  const Icon(Icons.chevron_right_rounded, size: 17, color: Color(0xFF56544E)),
                 ],
               ),
               const SizedBox(height: 6),
               EvaMicroTickStrip(
-                color: const Color(0xFF17191E).withValues(alpha: 0.24),
+                color: const Color(0xFF1C2026).withValues(alpha: 0.44),
                 count: 9,
-                height: 3.8,
+                height: 4.2,
               ),
             ],
           ),

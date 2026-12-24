@@ -10,6 +10,7 @@ import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../state/hive_state.dart';
+import '../eva/eva_liquid_glass.dart' show EvaModelBrandIcon;
 import '../eva/eva_theme.dart';
 import '../chat/agent/agent_mark.dart';
 import '../chat/empty_actions.dart' show quietCardRim;
@@ -60,9 +61,27 @@ class HiveMark extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => agent == HiveCell.you
-      ? AgentMark.icon(AppIcons.account, size: size, quiet: true)
-      : AgentMark(id: agent, label: name, size: size, quiet: true);
+  Widget build(BuildContext context) {
+    if (evaUiBuild) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      if (agent == HiveCell.you) {
+        return SizedBox.square(
+          dimension: size,
+          child: Center(
+            child: Icon(
+              Icons.person_outline_rounded,
+              size: size * 0.86,
+              color: isDark ? const Color(0xFFD0D7E4) : const Color(0xFF475569),
+            ),
+          ),
+        );
+      }
+      return EvaModelBrandIcon(kind: agent, size: size, showBg: false, isDark: isDark);
+    }
+    return agent == HiveCell.you
+        ? AgentMark.icon(AppIcons.account, size: size, quiet: true)
+        : AgentMark(id: agent, label: name, size: size, quiet: true);
+  }
 }
 
 /// Marks, each a little over the one before.
@@ -227,14 +246,20 @@ class HivePane extends StatelessWidget {
     final shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.all(Radius.circular(radius)),
       side: BorderSide(
-        color: evaTokens != null ? evaTokens.hairline : quietCardRim(theme),
-        width: evaTokens != null ? 0.85 : 0.5,
+        color: evaTokens != null
+            ? (evaTokens.isDark
+                ? Colors.white.withValues(alpha: 0.10)
+                : const Color(0xFF17191E).withValues(alpha: 0.08))
+            : quietCardRim(theme),
+        width: evaTokens != null ? 0.9 : 0.5,
       ),
     );
     final pane = Material(
       color: evaTokens != null
-          ? (solid ? evaTokens.surface : evaTokens.glassFill)
+          ? (evaTokens.isDark ? const Color(0xFF0D1118) : const Color(0xFFFFFEFA))
           : (solid ? tint.solid : Colors.white.withValues(alpha: tint.dark ? 0.07 : 0.62)),
+      elevation: evaTokens != null && !evaTokens.isDark ? 1.5 : 0,
+      shadowColor: Colors.black.withValues(alpha: 0.08),
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: tap == null ? child : InkWell(onTap: tap, customBorder: shape, child: child),
@@ -460,15 +485,19 @@ class HiveSteps extends StatelessWidget {
           AnimatedContainer(
             duration: AppMotion.of(context, AppMotion.standard),
             curve: AppMotion.std,
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
             decoration: ShapeDecoration(
               color: working && index == task.step
-                  ? tint.honey
+                  ? (evaUiBuild ? const Color(0xFFF5A623) : tint.honey)
                   : index < task.step
-                  ? tint.ghost.withValues(alpha: 0)
-                  : tint.ghost.withValues(alpha: 0.13),
+                  ? (evaUiBuild
+                      ? (tint.dark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFECE8DF))
+                      : tint.ghost.withValues(alpha: 0))
+                  : (evaUiBuild
+                      ? (tint.dark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFEBE6DC))
+                      : tint.ghost.withValues(alpha: 0.13)),
               shape: StadiumBorder(
-                side: index < task.step
+                side: !evaUiBuild && index < task.step
                     ? BorderSide(color: tint.ghost.withValues(alpha: 0.2), width: 0.5)
                     : BorderSide.none,
               ),
@@ -476,8 +505,9 @@ class HiveSteps extends StatelessWidget {
             child: Text(
               step,
               style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: working && index == task.step ? FontWeight.w700 : FontWeight.w500,
                 color: working && index == task.step
-                    ? (tint.dark ? const Color(0xFF2A1E05) : Colors.white)
+                    ? (evaUiBuild ? const Color(0xFF1A1408) : (tint.dark ? const Color(0xFF2A1E05) : Colors.white))
                     : index < task.step
                     ? colors.textTertiary
                     : theme.colorScheme.onSurfaceVariant,

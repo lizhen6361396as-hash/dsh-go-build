@@ -162,8 +162,8 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
     final targetNeedle = ((metric.percent ?? 0.0) / 100.0).clamp(0.0, 1.0);
     final readoutText = metric.percent == null ? '—' : '${metric.percent!.round()}%';
     final sevenSegColor = skin == EvaClockSkin.roe
-        ? const Color(0xFFFFE4E8)
-        : const Color(0xFFFFE9C6);
+        ? const Color(0xFFFF3A54)
+        : const Color(0xFFFFB22E);
 
     return ColoredBox(
       color: const Color(0xFF06080C),
@@ -357,10 +357,10 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
                                           children: [
                                             EvaSevenSegmentText(
                                               text: readoutText,
-                                              digitHeight: 33,
+                                              digitHeight: 35,
                                               skin: skin,
                                               overrideLitColor: sevenSegColor,
-                                              glowScale: 0.55,
+                                              glowScale: 0.92,
                                               showGhostSegments: false,
                                               semanticsLabel: '${metric.metricZh} $readoutText',
                                             ),
@@ -501,63 +501,115 @@ class _CockpitActionKey extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: EvaChamferBox(
-          tl: 10,
-          tr: 5,
-          br: 10,
-          bl: 5,
-          color: const Color(0xFF0D1118),
-          borderColor: Colors.white.withValues(alpha: 0.13),
-          borderWidth: 0.9,
-          topHighlight: Colors.white.withValues(alpha: 0.12),
-          padding: const EdgeInsets.fromLTRB(8, 10, 14, 10),
-          child: Row(
+          tl: 4,
+          tr: 14,
+          br: 14,
+          bl: 4,
+          leftSlant: 15,
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF1C222E), Color(0xFF0E1219), Color(0xFF090B10)],
+          ),
+          borderGradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF6B778C), Color(0xFF2B3242), Color(0xFF475166)],
+          ),
+          borderWidth: 1.2,
+          topHighlight: const Color(0xFFDCE6FA).withValues(alpha: 0.42),
+          innerBevelColor: Colors.white.withValues(alpha: 0.08),
+          shadows: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.55),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
+          padding: EdgeInsets.zero,
+          child: Stack(
             children: [
-              // 45° slanted entry-plug glowing crimson energy bar (1:1 velon-02-dark-cockpit-v5.png)
-              EvaSlantedEnergyBar(color: bladeColor, width: 18, height: 42),
-              const SizedBox(width: 10),
-              Text(
-                number,
-                style: TextStyle(
-                  fontFamily: 'EvaMatisse',
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900,
-                  height: 1.0,
-                  color: numberColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              // Authentic warm crimson bloom radiating right from the glowing entry-plug bar
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 82,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          bladeColor.withValues(alpha: 0.24),
+                          bladeColor.withValues(alpha: 0.05),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 9, 14, 9),
+                child: Row(
                   children: [
+                    // 45° slanted entry-plug glowing crimson energy bar (1:1 velon-02-dark-cockpit-v5.png)
+                    EvaSlantedEnergyBar(color: bladeColor, width: 22, height: 46),
+                    const SizedBox(width: 10),
                     Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      number,
+                      style: TextStyle(
                         fontFamily: 'EvaMatisse',
-                        fontSize: 18.5,
+                        fontSize: 31,
                         fontWeight: FontWeight.w900,
-                        color: Color(0xFFF3F4F6),
+                        height: 1.0,
+                        color: numberColor,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    const SizedBox(height: 1),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'JetBrainsMono',
-                        fontSize: 9.2,
-                        letterSpacing: 0.6,
-                        color: Color(0xFF6B7382),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'EvaMatisse',
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFFF6F7FA),
+                            ),
+                          ),
+                          const SizedBox(height: 1.5),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'JetBrainsMono',
+                              fontSize: 9.2,
+                              letterSpacing: 0.65,
+                              color: Color(0xFF7B8598),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                    EvaMicroTickStrip(
+                      color: const Color(0xFF8A98B0).withValues(alpha: 0.56),
+                      count: 5,
+                      height: 8.5,
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(Icons.keyboard_double_arrow_right_rounded, size: 24, color: bladeColor),
                   ],
                 ),
               ),
-              Icon(Icons.keyboard_double_arrow_right_rounded, size: 22, color: bladeColor),
             ],
           ),
         ),
@@ -590,14 +642,31 @@ class _CockpitCompactSplitKey extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: EvaChamferBox(
-          tl: 9,
-          tr: 4,
-          br: 9,
-          bl: 4,
-          color: const Color(0xFF0B0F16),
-          borderColor: Colors.white.withValues(alpha: 0.10),
-          borderWidth: 0.85,
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+          tl: 8,
+          tr: 16,
+          br: 16,
+          bl: 8,
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF171D28), Color(0xFF0C1017), Color(0xFF080A0F)],
+          ),
+          borderGradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF5A6578), Color(0xFF262D3B), Color(0xFF3F485A)],
+          ),
+          borderWidth: 1.15,
+          topHighlight: const Color(0xFFD6E2F7).withValues(alpha: 0.34),
+          innerBevelColor: Colors.white.withValues(alpha: 0.06),
+          shadows: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.48),
+              blurRadius: 12,
+              offset: const Offset(0, 5),
+            ),
+          ],
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -610,16 +679,19 @@ class _CockpitCompactSplitKey extends StatelessWidget {
                       fontSize: 8.8,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.6,
-                      color: accentColor.withValues(alpha: 0.72),
+                      color: accentColor.withValues(alpha: 0.80),
                     ),
                   ),
                   const SizedBox(width: 5),
                   Container(
-                    width: 4.5,
-                    height: 4.5,
+                    width: 4.8,
+                    height: 4.8,
                     decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.85),
+                      color: accentColor,
                       shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(color: accentColor.withValues(alpha: 0.6), blurRadius: 4),
+                      ],
                     ),
                   ),
                   const Spacer(),
@@ -648,13 +720,13 @@ class _CockpitCompactSplitKey extends StatelessWidget {
                 children: [
                   Text(
                     number,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontFamily: 'EvaMatisse',
-                      fontSize: 21,
+                      fontSize: 23,
                       fontWeight: FontWeight.w900,
                       height: 1.0,
-                      color: accentColor.withValues(alpha: 0.90),
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: Color(0xFFF6F7FA),
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
                   const SizedBox(width: 7),
@@ -665,17 +737,17 @@ class _CockpitCompactSplitKey extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontFamily: 'EvaMatisse',
-                        fontSize: 15,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w900,
                         color: Color(0xFFF3F4F6),
                       ),
                     ),
                   ),
-                  Icon(Icons.chevron_right_rounded, size: 18, color: accentColor.withValues(alpha: 0.78)),
+                  Icon(Icons.chevron_right_rounded, size: 20, color: accentColor),
                 ],
               ),
-              const SizedBox(height: 6),
-              EvaMicroTickStrip(color: accentColor.withValues(alpha: 0.48), count: 11, height: 3.6),
+              const SizedBox(height: 7),
+              EvaMicroTickStrip(color: accentColor.withValues(alpha: 0.62), count: 11, height: 4.0),
             ],
           ),
         ),

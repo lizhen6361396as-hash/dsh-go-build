@@ -26,27 +26,38 @@ class EvaDevicePower {
   static const EvaDevicePower unavailable = EvaDevicePower();
 }
 
-/// Reads real Android battery % and plugged-in power state via existing `dsh/app` MethodChannel,
-/// with zero-plugin sysfs fallback. Returns [EvaDevicePower.unavailable] when neither responds.
+/// Reads real Android battery % and plugged-in power state via `dsh/app` MethodChannel
+/// AND subscribes to real-time `dsh/battery` EventChannel (`ACTION_BATTERY_CHANGED` /
+/// `ACTION_POWER_CONNECTED` / `ACTION_POWER_DISCONNECTED`) for instant <100ms INTERNAL/EXTERNAL flip.
 class EvaPowerReader {
   EvaPowerReader._();
 
   static const _channel = MethodChannel('dsh/app');
+  static const _events = EventChannel('dsh/battery');
+
+  static EvaDevicePower _parseMap(Map<dynamic, dynamic> res) {
+    final rawLevel = res['level'];
+    final int? level = rawLevel is num ? rawLevel.round().clamp(0, 100) : null;
+    final bool? plugged = res['isPlugged'] is bool ? res['isPlugged'] as bool : null;
+    final bool charging = res['isCharging'] == true;
+    return EvaDevicePower(
+      level: level,
+      isExternalPower: plugged ?? (charging ? true : null),
+      isCharging: charging,
+    );
+  }
+
+  static Stream<EvaDevicePower> watch() {
+    return _events.receiveBroadcastStream().map((event) {
+      if (event is Map) return _parseMap(event);
+      return EvaDevicePower.unavailable;
+    });
+  }
 
   static Future<EvaDevicePower> read() async {
     try {
       final res = await _channel.invokeMethod<dynamic>('getBatteryStatus');
-      if (res is Map) {
-        final rawLevel = res['level'];
-        final int? level = rawLevel is num ? rawLevel.round().clamp(0, 100) : null;
-        final bool? plugged = res['isPlugged'] is bool ? res['isPlugged'] as bool : null;
-        final bool charging = res['isCharging'] == true;
-        return EvaDevicePower(
-          level: level,
-          isExternalPower: plugged ?? (charging ? true : null),
-          isCharging: charging,
-        );
-      }
+      if (res is Map) return _parseMap(res);
     } catch (_) {}
 
     try {
@@ -73,20 +84,35 @@ class EvaPowerReader {
   }
 }
 
-/// 45° precision chamfered polygon path (EVA NERV mechanical bezel).
+/// 45° precision chamfered polygon path (EVA NERV mechanical bezel), with optional left slant.
 Path buildEvaChamferPath(
   Size size, {
   double tl = 0,
   double tr = 0,
   double br = 0,
   double bl = 0,
+  double leftSlant = 0,
 }) {
   final w = size.width;
   final h = size.height;
-  final cTl = tl.clamp(0.0, math.min(w, h) * 0.45);
-  final cTr = tr.clamp(0.0, math.min(w, h) * 0.45);
-  final cBr = br.clamp(0.0, math.min(w, h) * 0.45);
-  final cBl = bl.clamp(0.0, math.min(w, h) * 0.45);
+  final maxC = math.min(w, h) * 0.48;
+  final cTl = tl.clamp(0.0, maxC);
+  final cTr = tr.clamp(0.0, maxC);
+  final cBr = br.clamp(0.0, maxC);
+  final cBl = bl.clamp(0.0, maxC);
+  final sl = leftSlant.clamp(0.0, w * 0.25);
+  if (sl > 0.5) {
+    return Path()
+      ..moveTo(sl + cTl * 0.4, 0)
+      ..lineTo(w - cTr, 0)
+      ..lineTo(w, cTr)
+      ..lineTo(w, h - cBr)
+      ..lineTo(w - cBr, h)
+      ..lineTo(cBl * 0.4, h)
+      ..lineTo(0, h - cBl * 0.4)
+      ..lineTo(sl, cTl * 0.4)
+      ..close();
+  }
   return Path()
     ..moveTo(cTl, 0)
     ..lineTo(w - cTr, 0)
@@ -105,25 +131,33 @@ class EvaChamferClipper extends CustomClipper<Path> {
     this.tr = 10,
     this.br = 10,
     this.bl = 10,
+    this.leftSlant = 0,
   });
 
   const EvaChamferClipper.all(double cut)
       : tl = cut,
         tr = cut,
         br = cut,
-        bl = cut;
+        bl = cut,
+        leftSlant = 0;
 
   final double tl;
   final double tr;
   final double br;
   final double bl;
+  final double leftSlant;
 
   @override
-  Path getClip(Size size) => buildEvaChamferPath(size, tl: tl, tr: tr, br: br, bl: bl);
+  Path getClip(Size size) =>
+      buildEvaChamferPath(size, tl: tl, tr: tr, br: br, bl: bl, leftSlant: leftSlant);
 
   @override
   bool shouldReclip(covariant EvaChamferClipper old) =>
-      old.tl != tl || old.tr != tr || old.br != br || old.bl != bl;
+      old.tl != tl ||
+      old.tr != tr ||
+      old.br != br ||
+      old.bl != bl ||
+      old.leftSlant != leftSlant;
 }
 
 class _EvaChamferBorderPainter extends CustomPainter {
@@ -132,9 +166,12 @@ class _EvaChamferBorderPainter extends CustomPainter {
     required this.tr,
     required this.br,
     required this.bl,
+    this.leftSlant = 0,
     this.borderColor,
+    this.borderGradient,
     this.borderWidth = 1.0,
     this.topHighlight,
+    this.innerBevelColor,
     this.shadows,
   });
 
@@ -142,42 +179,80 @@ class _EvaChamferBorderPainter extends CustomPainter {
   final double tr;
   final double br;
   final double bl;
+  final double leftSlant;
   final Color? borderColor;
+  final Gradient? borderGradient;
   final double borderWidth;
   final Color? topHighlight;
+  final Color? innerBevelColor;
   final List<BoxShadow>? shadows;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final path = buildEvaChamferPath(size, tl: tl, tr: tr, br: br, bl: bl);
+    final path = buildEvaChamferPath(size, tl: tl, tr: tr, br: br, bl: bl, leftSlant: leftSlant);
     if (shadows != null) {
       for (final s in shadows!) {
         final p = Paint()
           ..color = s.color
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, s.blurRadius * 0.6);
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, s.blurRadius * 0.65);
         canvas.save();
         canvas.translate(s.offset.dx, s.offset.dy);
         canvas.drawPath(path, p);
         canvas.restore();
       }
     }
-    if (borderColor != null && borderWidth > 0) {
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = borderColor!
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = borderWidth,
-      );
+    if (innerBevelColor != null) {
+      canvas.save();
+      const inset = 1.6;
+      if (size.width > inset * 2 + 4 && size.height > inset * 2 + 4) {
+        canvas.translate(inset, inset);
+        final innerPath = buildEvaChamferPath(
+          Size(size.width - inset * 2, size.height - inset * 2),
+          tl: math.max(0, tl - 1.2),
+          tr: math.max(0, tr - 1.2),
+          br: math.max(0, br - 1.2),
+          bl: math.max(0, bl - 1.2),
+          leftSlant: leftSlant,
+        );
+        canvas.drawPath(
+          innerPath,
+          Paint()
+            ..color = innerBevelColor!
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.85,
+        );
+      }
+      canvas.restore();
+    }
+    if ((borderColor != null || borderGradient != null) && borderWidth > 0) {
+      final strokePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = borderWidth;
+      if (borderGradient != null) {
+        strokePaint.shader = borderGradient!.createShader(Offset.zero & size);
+      } else {
+        strokePaint.color = borderColor!;
+      }
+      canvas.drawPath(path, strokePaint);
     }
     if (topHighlight != null) {
-      canvas.drawLine(
-        Offset(tl + 1, 0.7),
-        Offset(size.width - tr - 1, 0.7),
-        Paint()
-          ..color = topHighlight!
-          ..strokeWidth = 0.9,
-      );
+      final x0 = leftSlant > 0.5 ? leftSlant + tl * 0.4 + 2 : tl + 2;
+      final x1 = size.width - tr - 2;
+      if (x1 > x0) {
+        canvas.drawLine(
+          Offset(x0, 0.9),
+          Offset(x1, 0.9),
+          Paint()
+            ..shader = LinearGradient(
+              colors: [
+                topHighlight!.withValues(alpha: topHighlight!.a * 0.35),
+                topHighlight!,
+                topHighlight!.withValues(alpha: topHighlight!.a * 0.35),
+              ],
+            ).createShader(Rect.fromLTRB(x0, 0, x1, 2))
+            ..strokeWidth = 1.05,
+        );
+      }
     }
   }
 
@@ -187,54 +262,70 @@ class _EvaChamferBorderPainter extends CustomPainter {
       old.tr != tr ||
       old.br != br ||
       old.bl != bl ||
+      old.leftSlant != leftSlant ||
       old.borderColor != borderColor ||
+      old.borderGradient != borderGradient ||
       old.borderWidth != borderWidth ||
-      old.topHighlight != topHighlight;
+      old.topHighlight != topHighlight ||
+      old.innerBevelColor != innerBevelColor;
 }
 
-/// Precision 45° chamfered tactical surface used across EVA homepage keys and dock.
+/// Sculpted 45° beveled hardware surface used across EVA homepage keys and dock
+/// (supports metallic/porcelain surface gradients, specular bevel rims, and recessed inner chamfers).
 class EvaChamferBox extends StatelessWidget {
   const EvaChamferBox({
     super.key,
     required this.child,
-    required this.color,
+    this.color,
+    this.gradient,
     this.borderColor,
+    this.borderGradient,
     this.borderWidth = 1.0,
     this.topHighlight,
+    this.innerBevelColor,
     this.shadows,
     this.padding,
     this.tl = 10,
     this.tr = 10,
     this.br = 10,
     this.bl = 10,
+    this.leftSlant = 0,
   });
 
   const EvaChamferBox.all({
     super.key,
     required this.child,
-    required this.color,
+    this.color,
+    this.gradient,
     required double cut,
     this.borderColor,
+    this.borderGradient,
     this.borderWidth = 1.0,
     this.topHighlight,
+    this.innerBevelColor,
     this.shadows,
     this.padding,
   })  : tl = cut,
         tr = cut,
         br = cut,
-        bl = cut;
+        bl = cut,
+        leftSlant = 0;
 
   final Widget child;
-  final Color color;
+  final Color? color;
+  final Gradient? gradient;
   final Color? borderColor;
+  final Gradient? borderGradient;
   final double borderWidth;
   final Color? topHighlight;
+  final Color? innerBevelColor;
   final List<BoxShadow>? shadows;
   final EdgeInsetsGeometry? padding;
   final double tl;
   final double tr;
   final double br;
   final double bl;
+  final double leftSlant;
 
   @override
   Widget build(BuildContext context) {
@@ -244,6 +335,7 @@ class EvaChamferBox extends StatelessWidget {
         tr: tr,
         br: br,
         bl: bl,
+        leftSlant: leftSlant,
         shadows: shadows,
       ),
       foregroundPainter: _EvaChamferBorderPainter(
@@ -251,14 +343,20 @@ class EvaChamferBox extends StatelessWidget {
         tr: tr,
         br: br,
         bl: bl,
+        leftSlant: leftSlant,
         borderColor: borderColor,
+        borderGradient: borderGradient,
         borderWidth: borderWidth,
         topHighlight: topHighlight,
+        innerBevelColor: innerBevelColor,
       ),
       child: ClipPath(
-        clipper: EvaChamferClipper(tl: tl, tr: tr, br: br, bl: bl),
+        clipper: EvaChamferClipper(tl: tl, tr: tr, br: br, bl: bl, leftSlant: leftSlant),
         child: Container(
-          color: color,
+          decoration: BoxDecoration(
+            color: gradient == null ? color : null,
+            gradient: gradient,
+          ),
           padding: padding,
           child: child,
         ),
@@ -297,30 +395,49 @@ class _EvaSlantedBarPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final slant = size.width * 0.48;
-    const barW = 7.5;
+    final slant = size.width * 0.56;
+    const barW = 8.5;
     final path = Path()
       ..moveTo(slant, 0)
       ..lineTo(slant + barW, 0)
       ..lineTo(barW, size.height)
       ..lineTo(0, size.height)
       ..close();
-    // Tight crimson halo
+    // Wide plasma spill into titanium housing
     canvas.drawPath(
       path,
       Paint()
-        ..color = color.withValues(alpha: 0.45)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.5),
+        ..color = color.withValues(alpha: 0.36)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
     );
-    // Solid saturated core
-    canvas.drawPath(path, Paint()..color = color);
-    // Crisp specular edge highlight
-    canvas.drawLine(
-      Offset(slant + 1.5, 1),
-      Offset(1.5, size.height - 1),
+    // Tight inner crimson-orange bloom
+    canvas.drawPath(
+      path,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.55)
-        ..strokeWidth = 1.0,
+        ..color = const Color(0xFFFF3A1F).withValues(alpha: 0.72)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.5),
+    );
+    // Glowing molten plasma core gradient
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            const Color(0xFFFF7A6B),
+            color,
+            const Color(0xFFD40C20),
+          ],
+        ).createShader(Offset.zero & size),
+    );
+    // Crisp incandescent inner specular filament
+    canvas.drawLine(
+      Offset(slant + 2.2, 2),
+      Offset(2.2, size.height - 2),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.78)
+        ..strokeWidth = 1.4,
     );
   }
 
@@ -764,7 +881,7 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
     final tickColor = isRoe ? Colors.white.withValues(alpha: 0.78) : const Color(0xFF7DD3FC);
     final externalOn = widget.isExternalPower == true;
     final hm = '${_two(_now.hour)}:${_two(_now.minute)}';
-    final ss = ':${_two(_now.second)}';
+    final ss = _two(_now.second);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -830,15 +947,15 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
                               digitHeight: 54,
                               skin: widget.skin,
                               glowScale: 1.0,
-                              semanticsLabel: '当前时间 $hm$ss',
+                              semanticsLabel: '当前时间 $hm:$ss',
                             ),
                             Padding(
-                              padding: const EdgeInsets.only(left: 3, bottom: 1),
+                              padding: const EdgeInsets.only(left: 8, bottom: 1),
                               child: EvaSevenSegmentText(
                                 text: ss,
-                                digitHeight: 34,
+                                digitHeight: 35,
                                 skin: widget.skin,
-                                glowScale: 0.9,
+                                glowScale: 0.95,
                               ),
                             ),
                           ],
@@ -941,11 +1058,11 @@ class _PowerStatusCell extends StatelessWidget {
         : Colors.white.withValues(alpha: 0.16);
 
     return Container(
-      height: 36,
+      height: 38,
       decoration: BoxDecoration(
         color: bg,
-        border: Border.all(color: active ? litBorder : dimBorder, width: active ? 1.15 : 0.7),
-        borderRadius: BorderRadius.circular(3),
+        border: Border.all(color: active ? litBorder : dimBorder, width: active ? 1.3 : 0.75),
+        borderRadius: BorderRadius.circular(2.5),
       ),
       child: Row(
         children: [
@@ -957,21 +1074,21 @@ class _PowerStatusCell extends StatelessWidget {
                   zh,
                   style: TextStyle(
                     fontFamily: 'EvaMatisse',
-                    fontSize: 14.5,
+                    fontSize: 16.5,
                     fontWeight: FontWeight.w900,
-                    height: 1.0,
+                    height: 0.96,
                     color: fg,
                   ),
                 ),
-                const SizedBox(height: 1),
+                const SizedBox(height: 1.5),
                 Text(
                   en,
                   style: TextStyle(
                     fontFamily: 'JetBrainsMono',
                     fontSize: 7.4,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 0.3,
-                    color: fg.withValues(alpha: active ? 0.88 : 0.65),
+                    letterSpacing: 0.35,
+                    color: fg.withValues(alpha: active ? 0.92 : 0.70),
                   ),
                 ),
               ],
@@ -979,7 +1096,7 @@ class _PowerStatusCell extends StatelessWidget {
           ),
           if (active)
             SizedBox(
-              width: 15,
+              width: 17,
               height: double.infinity,
               child: CustomPaint(
                 painter: _HazardEndStripPainter(

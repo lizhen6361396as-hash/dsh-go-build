@@ -21,15 +21,15 @@ class EvaHivePalette {
   Color get cardBg => tokens.glassFill;
   Color get cardBorder => tokens.hairline;
   Color get hexGridStroke => isDark
-      ? const Color(0xFF8FA2C8).withValues(alpha: standard ? 0.08 : 0.14)
-      : const Color(0xFF64748B).withValues(alpha: standard ? 0.16 : 0.26);
-  Color get hexNodeFill => tokens.surface;
-  Color get hexNodeBusyFill => tokens.accentPrimary.withValues(alpha: isDark ? 0.22 : 0.14);
+      ? const Color(0xFF5A657A).withValues(alpha: standard ? 0.12 : 0.18)
+      : const Color(0xFF9C9280).withValues(alpha: standard ? 0.16 : 0.24);
+  Color get hexNodeFill => isDark ? const Color(0xFF10141C) : const Color(0xFFFFFEFA);
+  Color get hexNodeBusyFill => isDark ? const Color(0xFF1A1610) : const Color(0xFFFFFBF2);
   Color get hexNodeStroke => isDark
-      ? Colors.white.withValues(alpha: 0.20)
-      : const Color(0xFF475569).withValues(alpha: 0.56);
-  Color get amber => standard ? tokens.accentPrimary : tokens.accentSecondary;
-  Color get amberGlow => tokens.accentSecondary;
+      ? Colors.white.withValues(alpha: 0.14)
+      : const Color(0xFF17191E).withValues(alpha: 0.08);
+  Color get amber => isDark ? const Color(0xFFF59E0B) : const Color(0xFFD98218);
+  Color get amberGlow => const Color(0xFFFFB32B);
   Color get nervRed => tokens.semanticDanger;
   Color get nervGreen => tokens.semanticSuccess;
   Color get accent => tokens.accentPrimary;
@@ -38,7 +38,7 @@ class EvaHivePalette {
   Color get textMuted => tokens.textMuted;
 }
 
-/// Unit-03 segmented amber/green/crimson task progress bar for Hive rooms.
+/// Unit-03 segmented amber/crimson/muted task progress bar (1:1 velon-06a/06b).
 class EvaSegmentedProgress extends StatelessWidget {
   const EvaSegmentedProgress({
     super.key,
@@ -53,25 +53,28 @@ class EvaSegmentedProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (tasks.isEmpty) return const SizedBox.shrink();
-    final shown = tasks.length > 14 ? tasks.sublist(0, 14) : tasks;
+    final slotCount = tasks.isEmpty ? 5 : tasks.length.clamp(1, 10);
     return Row(
       children: [
-        for (int i = 0; i < shown.length; i++) ...[
-          if (i > 0) const SizedBox(width: 3),
+        for (int i = 0; i < slotCount; i++) ...[
+          if (i > 0) const SizedBox(width: 4),
           Expanded(
             child: Container(
               height: height,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
-                color: switch (shown[i].state) {
-                  RoomTaskState.done => pal.nervGreen,
-                  RoomTaskState.doing => pal.amber,
-                  RoomTaskState.need => pal.nervRed,
-                  RoomTaskState.open => pal.isDark
-                      ? Colors.white.withValues(alpha: 0.11)
-                      : const Color(0xFF0F172A).withValues(alpha: 0.10),
-                },
+                color: tasks.isEmpty
+                    ? (pal.isDark
+                        ? Colors.white.withValues(alpha: 0.09)
+                        : const Color(0xFF17191E).withValues(alpha: 0.08))
+                    : switch (tasks[i].state) {
+                        RoomTaskState.done => pal.amber,
+                        RoomTaskState.doing => pal.amber.withValues(alpha: 0.72),
+                        RoomTaskState.need => pal.nervRed,
+                        RoomTaskState.open => pal.isDark
+                            ? Colors.white.withValues(alpha: 0.10)
+                            : const Color(0xFF17191E).withValues(alpha: 0.09),
+                      },
               ),
             ),
           ),
@@ -87,8 +90,24 @@ class _AxialSlot {
   final int r;
 }
 
-List<_AxialSlot> _hexRingSlots(int ring) {
-  if (ring <= 0) return const [_AxialSlot(0, 0)];
+List<_AxialSlot> _allocateTightSlots(int count) {
+  if (count <= 0) return const [];
+  // Tight organic Unit-03 cluster coordinates (exact geometry of velon-06a/06b)
+  const presets = [
+    _AxialSlot(0, 0),
+    _AxialSlot(1, 0),
+    _AxialSlot(0, -1),
+    _AxialSlot(1, -1),
+    _AxialSlot(-1, 0),
+    _AxialSlot(0, 1),
+    _AxialSlot(-1, 1),
+    _AxialSlot(2, -1),
+    _AxialSlot(2, 0),
+    _AxialSlot(-1, -1),
+  ];
+  if (count <= presets.length) return presets.sublist(0, count);
+  final out = List<_AxialSlot>.from(presets);
+  var ring = 2;
   const dirs = [
     _AxialSlot(1, -1),
     _AxialSlot(1, 0),
@@ -97,26 +116,19 @@ List<_AxialSlot> _hexRingSlots(int ring) {
     _AxialSlot(-1, 0),
     _AxialSlot(0, -1),
   ];
-  final out = <_AxialSlot>[];
-  var q = -ring;
-  var r = ring;
-  for (final d in dirs) {
-    for (int step = 0; step < ring; step++) {
-      out.add(_AxialSlot(q, r));
-      q += d.q;
-      r += d.r;
-    }
-  }
-  return out;
-}
-
-List<_AxialSlot> _allocateSlots(int count) {
-  if (count <= 0) return const [];
-  final out = <_AxialSlot>[const _AxialSlot(0, 0)];
-  var ring = 1;
   while (out.length < count) {
-    for (final slot in _hexRingSlots(ring)) {
-      out.add(slot);
+    var q = -ring;
+    var r = ring;
+    for (final d in dirs) {
+      for (int s = 0; s < ring; s++) {
+        final cand = _AxialSlot(q, r);
+        if (!out.any((e) => e.q == cand.q && e.r == cand.r)) {
+          out.add(cand);
+          if (out.length >= count) break;
+        }
+        q += d.q;
+        r += d.r;
+      }
       if (out.length >= count) break;
     }
     ring++;
@@ -131,32 +143,30 @@ class _PlacedHex {
   final double radius;
 }
 
-class _EmptyHex {
-  const _EmptyHex({required this.center, required this.radius});
-  final Offset center;
-  final double radius;
-}
-
 class _ClusterLayout {
   const _ClusterLayout({
     required this.deviceIndex,
     required this.deviceName,
+    required this.isDirect,
     required this.anchor,
     required this.hexNodes,
-    required this.emptySlots,
     required this.labelPos,
   });
 
   final int deviceIndex;
   final String deviceName;
+  final bool isDirect;
   final Offset anchor;
   final List<_PlacedHex> hexNodes;
-  final List<_EmptyHex> emptySlots;
   final Offset labelPos;
 }
 
-/// Unit-03 NERV pointy-top hexagonal honeycomb topology canvas adapted directly to
-/// DSH Go's live [HiveModel]. Runs at 0 FPS when idle, backgrounded, or reduced motion.
+/// Unit-03 Borderless Pointy-Top Hexagonal Honeycomb Topology Canvas
+/// (1:1 faithful to velon-06a-hive-light-v2.png & velon-06b-hive-dark-v3.png).
+/// - Soft radial-fading hex lattice with zero outer border.
+/// - Device clusters with rounded hexagonal tiles & official full-color brand icons.
+/// - Dashed golden conduits with floating link pills & travelling light pulse.
+/// - Floating amber speech-bubble pill beneath active working node + crimson badge on pending nodes.
 class EvaHiveHexCanvas extends StatefulWidget {
   const EvaHiveHexCanvas({
     super.key,
@@ -215,7 +225,8 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
 
   void _syncAnimation() {
     final busy = widget.model.cells.values.any((c) => c.busy);
-    final shouldRun = widget.enableMotion && busy && _tickerEnabled && _appActive;
+    final multi = widget.model.devices.length > 1;
+    final shouldRun = widget.enableMotion && (busy || multi) && _tickerEnabled && _appActive;
     if (shouldRun) {
       if (!_anim.isAnimating) _anim.repeat();
     } else if (_anim.isAnimating) {
@@ -234,9 +245,9 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
     final devices = widget.model.devices;
     final deviceCount = math.max(1, devices.length);
     final isSingle = deviceCount <= 1;
-    final hexR = isSingle ? 25.0 : 23.0;
-    final dx = hexR * math.sqrt(3);
-    final dy = hexR * 1.5;
+    final hexR = isSingle ? 28.5 : 26.0;
+    final dx = hexR * math.sqrt(3) + 2.5;
+    final dy = hexR * 1.5 + 2.2;
 
     final grouped = <int, List<HiveCell>>{};
     for (final c in widget.model.cells.values) {
@@ -245,14 +256,24 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
     }
 
     Offset anchorFor(int i) {
-      if (deviceCount <= 1) return Offset(size.width * 0.50, size.height * 0.50);
+      if (deviceCount <= 1) return Offset(size.width * 0.44, size.height * 0.48);
       if (deviceCount == 2) {
-        return i == 0 ? Offset(size.width * 0.30, size.height * 0.62) : Offset(size.width * 0.70, size.height * 0.38);
+        return i == 0
+            ? Offset(size.width * 0.25, size.height * 0.66)
+            : Offset(size.width * 0.72, size.height * 0.36);
+      }
+      if (deviceCount == 3) {
+        // Exact Unit-03 triangle composition (velon-06a/06b): bottom-left, top-center, mid-right
+        return switch (i) {
+          0 => Offset(size.width * 0.22, size.height * 0.70),
+          1 => Offset(size.width * 0.36, size.height * 0.22),
+          _ => Offset(size.width * 0.78, size.height * 0.44),
+        };
       }
       final angle = -math.pi / 2 + (2 * math.pi * i) / deviceCount;
       return Offset(
-        size.width * (0.5 + 0.28 * math.cos(angle)),
-        size.height * (0.48 + 0.30 * math.sin(angle)),
+        size.width * (0.50 + 0.30 * math.cos(angle)),
+        size.height * (0.48 + 0.28 * math.sin(angle)),
       );
     }
 
@@ -262,37 +283,43 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
     for (int i = 0; i < deviceCount; i++) {
       final center = anchorFor(i);
       final list = grouped[i] ?? const <HiveCell>[];
-      final slots = _allocateSlots(list.length);
-      final placed = <_PlacedHex>[
-        for (int j = 0; j < list.length; j++)
-          _PlacedHex(cell: list[j], center: center + axialOffset(slots[j]), radius: hexR),
-      ];
-      final filledRing = list.isEmpty
-          ? 0
-          : slots
-              .map((s) => math.max(s.q.abs(), math.max(s.r.abs(), (s.q + s.r).abs())))
-              .fold<int>(0, math.max);
-      final filledKeys = slots.map((s) => '${s.q},${s.r}').toSet();
-      final empties = <_EmptyHex>[
-        for (final s in _hexRingSlots(filledRing + 1))
-          if (!filledKeys.contains('${s.q},${s.r}'))
-            _EmptyHex(center: center + axialOffset(s), radius: hexR),
-      ];
-      var maxY = center.dy;
-      for (final p in placed) {
-        maxY = math.max(maxY, p.center.dy + p.radius);
+      final slots = _allocateTightSlots(list.length);
+      final rawOffsets = [for (final s in slots) axialOffset(s)];
+      // Re-center cluster around anchor so labels sit squarely underneath
+      var cx = 0.0;
+      var cy = 0.0;
+      if (rawOffsets.isNotEmpty) {
+        for (final o in rawOffsets) {
+          cx += o.dx;
+          cy += o.dy;
+        }
+        cx /= rawOffsets.length;
+        cy /= rawOffsets.length;
       }
-      for (final e in empties) {
-        maxY = math.max(maxY, e.center.dy + e.radius);
+      final placed = <_PlacedHex>[];
+      var maxY = center.dy + hexR;
+      var minX = center.dx;
+      var maxX = center.dx;
+      for (int j = 0; j < list.length; j++) {
+        final pos = Offset(
+          (center.dx + rawOffsets[j].dx - cx).clamp(hexR + 8, size.width - hexR - 8),
+          (center.dy + rawOffsets[j].dy - cy).clamp(hexR + 10, size.height - hexR - 26),
+        );
+        placed.add(_PlacedHex(cell: list[j], center: pos, radius: hexR));
+        maxY = math.max(maxY, pos.dy + hexR);
+        minX = math.min(minX, pos.dx);
+        maxX = math.max(maxX, pos.dx);
       }
-      final devName = i < devices.length && devices[i].name.isNotEmpty ? devices[i].name : '本机节点';
+      final labelX = placed.isEmpty ? center.dx : (minX + maxX) / 2;
+      final devName = i < devices.length && devices[i].name.isNotEmpty ? devices[i].name : '这台手机';
+      final isDirect = i < devices.length ? devices[i].direct : true;
       out.add(_ClusterLayout(
         deviceIndex: i,
         deviceName: devName,
-        anchor: center,
+        isDirect: isDirect,
+        anchor: placed.isEmpty ? center : Offset(labelX, (placed.first.center.dy + placed.last.center.dy) / 2),
         hexNodes: placed,
-        emptySlots: empties,
-        labelPos: Offset(center.dx, maxY + 14),
+        labelPos: Offset(labelX, maxY + 14),
       ));
     }
     return out;
@@ -301,162 +328,228 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
   @override
   Widget build(BuildContext context) {
     final isSingle = widget.model.devices.length <= 1;
-    final cellCount = math.max(1, widget.model.cells.length);
-    final ring = _allocateSlots(cellCount)
-            .map((s) => math.max(s.q.abs(), math.max(s.r.abs(), (s.q + s.r).abs())))
-            .fold<int>(0, math.max) +
-        1;
-    final baseHeight = isSingle ? math.max(144.0, 2 * (ring * 25.0 * 1.5 + 25.0) + 12.0).clamp(144.0, 260.0) : 280.0;
+    final baseHeight = isSingle ? 196.0 : 252.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final clusters = _computeLayout(Size(width, baseHeight));
         final allPlaced = [for (final c in clusters) ...c.hexNodes];
-        var maxBottom = 0.0;
+        var maxBottom = baseHeight - 10;
         for (final c in clusters) {
+          maxBottom = math.max(maxBottom, c.labelPos.dy + 16);
           for (final p in c.hexNodes) {
-            maxBottom = math.max(maxBottom, p.center.dy + p.radius);
+            if (p.cell.busy) {
+              maxBottom = math.max(maxBottom, p.center.dy + p.radius + 36);
+            }
           }
-          for (final e in c.emptySlots) {
-            maxBottom = math.max(maxBottom, e.center.dy + e.radius);
-          }
-          if (!isSingle) maxBottom = math.max(maxBottom, c.labelPos.dy + 14);
         }
-        final hexHeight = math.max(baseHeight, maxBottom + 8);
-        final busyCells = widget.model.cells.values.where((c) => c.busy).toList();
+        final hexHeight = maxBottom.clamp(192.0, 290.0);
 
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: hexHeight,
-              width: double.infinity,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (details) {
-                  final tap = details.localPosition;
-                  for (final p in allPlaced) {
-                    if ((tap - p.center).distance <= p.radius * 1.05) {
-                      widget.onTapCell(p.cell);
-                      return;
-                    }
-                  }
-                },
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    RepaintBoundary(
-                      child: CustomPaint(
-                        size: Size(width, hexHeight),
-                        painter: _EvaHiveCanvasPainter(
-                          clusters: clusters,
-                          pal: widget.pal,
-                          selectedCellId: widget.selectedCellId,
-                          animation: _anim,
-                        ),
-                      ),
+        return SizedBox(
+          height: hexHeight,
+          width: double.infinity,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (details) {
+              final tap = details.localPosition;
+              for (final p in allPlaced) {
+                if ((tap - p.center).distance <= p.radius * 1.12) {
+                  widget.onTapCell(p.cell);
+                  return;
+                }
+              }
+            },
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                RepaintBoundary(
+                  child: CustomPaint(
+                    size: Size(width, hexHeight),
+                    painter: _EvaHiveCanvasPainter(
+                      clusters: clusters,
+                      pal: widget.pal,
+                      selectedCellId: widget.selectedCellId,
+                      animation: _anim,
                     ),
-                    for (final p in allPlaced)
-                      Positioned(
-                        left: p.center.dx - p.radius * 0.56,
-                        top: p.center.dy - p.radius * 0.56,
-                        width: p.radius * 1.12,
-                        height: p.radius * 1.12,
-                        child: IgnorePointer(
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            alignment: Alignment.center,
-                            children: [
-                              EvaModelBrandIcon(
-                                kind: p.cell.agent,
-                                size: p.radius * 1.02,
-                                showBg: false,
-                                isDark: widget.pal.isDark,
-                              ),
-                              if (p.cell.waiting || p.cell.asks.isNotEmpty)
-                                Positioned(
-                                  right: -2,
-                                  top: -2,
-                                  child: Container(
-                                    width: 16,
-                                    height: 16,
-                                    decoration: BoxDecoration(
-                                      color: widget.pal.nervRed,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(color: widget.pal.bg, width: 1.5),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: const Text(
-                                      '?',
-                                      style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
-                                    ),
+                  ),
+                ),
+
+                // Floating conduit link pills between devices (exact match to velon-06a/06b)
+                if (clusters.length > 1)
+                  for (int i = 1; i < clusters.length; i++)
+                    _conduitPill(
+                      a: clusters.first.anchor,
+                      b: clusters[i].anchor,
+                      label: clusters[i].isDirect ? '直连' : 'Mesh',
+                      width: width,
+                    ),
+
+                // Official full-color brand icons inside each rounded hex tile + pending crimson badge
+                for (final p in allPlaced)
+                  Positioned(
+                    left: p.center.dx - p.radius * 0.56,
+                    top: p.center.dy - p.radius * 0.56,
+                    width: p.radius * 1.12,
+                    height: p.radius * 1.12,
+                    child: IgnorePointer(
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.center,
+                        children: [
+                          if (p.cell.isYou)
+                            Icon(
+                              Icons.person_outline_rounded,
+                              size: p.radius * 0.92,
+                              color: widget.pal.isDark ? const Color(0xFFDDE3EE) : const Color(0xFF3F4550),
+                            )
+                          else
+                            EvaModelBrandIcon(
+                              kind: p.cell.agent,
+                              size: p.radius * 1.06,
+                              showBg: false,
+                              isDark: widget.pal.isDark,
+                            ),
+                          if (p.cell.waiting || p.cell.asks.isNotEmpty)
+                            Positioned(
+                              right: -4,
+                              top: -6,
+                              child: Container(
+                                width: 17,
+                                height: 17,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFDC2626),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: widget.pal.isDark ? const Color(0xFF06080C) : const Color(0xFFF4F1E9),
+                                    width: 1.5,
                                   ),
                                 ),
-                            ],
-                          ),
-                        ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  p.cell.asks.length > 1 ? '${p.cell.asks.length}' : '!',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                    if (!isSingle)
-                      for (final c in clusters)
-                        Positioned(
-                          left: (c.labelPos.dx - 56).clamp(4.0, math.max(4.0, width - 116)),
-                          top: c.labelPos.dy - 8,
-                          width: 112,
-                          child: IgnorePointer(
+                    ),
+                  ),
+
+                // Floating amber speech-bubble pill beneath active working node (1:1 velon-06a/06b "我来复核接口")
+                for (final p in allPlaced)
+                  if (p.cell.busy)
+                    Positioned(
+                      left: (p.center.dx - 58).clamp(6.0, math.max(6.0, width - 122)),
+                      top: p.center.dy + p.radius + 4,
+                      width: 116,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                            decoration: BoxDecoration(
+                              color: widget.pal.isDark
+                                  ? const Color(0xFF2B200B).withValues(alpha: 0.92)
+                                  : const Color(0xFFFFFAF0),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: widget.pal.amber.withValues(alpha: widget.pal.isDark ? 0.52 : 0.65),
+                                width: 0.9,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: widget.pal.amber.withValues(alpha: widget.pal.isDark ? 0.16 : 0.10),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
                             child: Text(
-                              c.deviceName,
-                              textAlign: TextAlign.center,
+                              _busyPhrase(p.cell),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: widget.pal.textSecondary,
+                                fontSize: 10.6,
+                                fontWeight: FontWeight.w700,
+                                color: widget.pal.amber,
                               ),
                             ),
                           ),
                         ),
-                  ],
-                ),
-              ),
-            ),
-            if (busyCells.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final cell in busyCells.take(4))
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: widget.pal.amber.withValues(alpha: widget.pal.isDark ? 0.16 : 0.10),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: widget.pal.amber.withValues(alpha: 0.38), width: 0.8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            EvaModelBrandIcon(kind: cell.agent, size: 15, showBg: false, isDark: widget.pal.isDark),
-                            const SizedBox(width: 5),
-                            Text(
-                              '${cell.name} · ${cell.task?.title.isNotEmpty == true ? cell.task!.title : '执行中'}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: widget.pal.textPrimary),
-                            ),
-                          ],
+                      ),
+                    ),
+
+                // Clean device cluster labels directly under each cluster
+                for (final c in clusters)
+                  Positioned(
+                    left: (c.labelPos.dx - 60).clamp(4.0, math.max(4.0, width - 124)),
+                    top: c.labelPos.dy - 4 + (c.hexNodes.any((n) => n.cell.busy) ? 16 : 0),
+                    width: 120,
+                    child: IgnorePointer(
+                      child: Text(
+                        c.deviceName,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.2,
+                          fontWeight: FontWeight.w600,
+                          color: widget.pal.textPrimary.withValues(alpha: 0.86),
                         ),
                       ),
-                  ],
-                ),
-              ),
-          ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
         );
       },
+    );
+  }
+
+  String _busyPhrase(HiveCell cell) {
+    final title = cell.task?.title.trim();
+    if (title != null && title.isNotEmpty) return title;
+    return '${cell.name} 协作中';
+  }
+
+  Widget _conduitPill({
+    required Offset a,
+    required Offset b,
+    required String label,
+    required double width,
+  }) {
+    final mid = Offset.lerp(a, b, 0.5)!;
+    return Positioned(
+      left: (mid.dx - 26).clamp(6.0, math.max(6.0, width - 58)),
+      top: mid.dy - 11,
+      child: IgnorePointer(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+          decoration: BoxDecoration(
+            color: widget.pal.isDark ? const Color(0xFF1A1710) : const Color(0xFFFFFEFA),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: widget.pal.amber.withValues(alpha: widget.pal.isDark ? 0.34 : 0.24),
+              width: 0.8,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'JetBrainsMono',
+              fontSize: 9.8,
+              fontWeight: FontWeight.w700,
+              color: widget.pal.isDark ? widget.pal.amber : widget.pal.textSecondary,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -499,115 +592,110 @@ class _EvaHiveCanvasPainter extends CustomPainter {
     return p;
   }
 
+  void _drawDashedLine(Canvas canvas, Offset a, Offset b, Paint paint) {
+    final total = (b - a).distance;
+    if (total < 4) return;
+    final dir = (b - a) / total;
+    const dash = 5.5;
+    const gap = 4.5;
+    double d = 0;
+    while (d < total) {
+      final end = math.min(d + dash, total);
+      canvas.drawLine(a + dir * d, a + dir * end, paint);
+      d += dash + gap;
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    const gridR = 25.0;
+    const gridR = 26.0;
     final gdx = gridR * math.sqrt(3);
     final gdy = gridR * 1.5;
-    final origin = clusters.length == 1 ? clusters.first.anchor : Offset.zero;
-    final startRow = ((-origin.dy - gridR) / gdy).floor();
-    final endRow = ((size.height - origin.dy + gridR) / gdy).ceil();
-    final startCol = ((-origin.dx - gridR) / gdx).floor();
-    final endCol = ((size.width - origin.dx + gridR) / gdx).ceil();
+    final center = Offset(size.width * 0.5, size.height * 0.48);
+    final maxR = math.max(size.width, size.height) * 0.58;
+    final startRow = ((-center.dy - gridR) / gdy).floor();
+    final endRow = ((size.height - center.dy + gridR) / gdy).ceil();
+    final startCol = ((-center.dx - gridR) / gdx).floor();
+    final endCol = ((size.width - center.dx + gridR) / gdx).ceil();
 
-    // 1) Subtle radial-fading hex lattice (Unit-03 borderless honeycomb, fades cleanly into ceramic/OLED).
-    final center = clusters.length == 1 ? clusters.first.anchor : Offset(size.width / 2, size.height / 2);
-    final maxR = math.max(size.width, size.height) * 0.56;
+    // 1) Soft radial-fading background hex lattice (borderless Unit-03 honeycomb)
     for (int row = startRow; row <= endRow; row++) {
-      final y = origin.dy + row * gdy;
+      final y = center.dy + row * gdy;
       final xShift = row.isOdd ? gdx / 2 : 0.0;
       for (int col = startCol; col <= endCol; col++) {
-        final x = origin.dx + xShift + col * gdx;
+        final x = center.dx + xShift + col * gdx;
         if (x < -gdx || x > size.width + gdx || y < -gdy || y > size.height + gdy) continue;
         final dist = (Offset(x, y) - center).distance;
         final radialFade = (1.0 - (dist / maxR)).clamp(0.0, 1.0);
-        if (radialFade <= 0.04) continue;
+        if (radialFade <= 0.06) continue;
         canvas.drawPath(
           _roundedHexPath(Offset(x, y), gridR - 1.6, cornerFrac: 0.14),
           Paint()
-            ..color = pal.hexGridStroke.withValues(alpha: pal.hexGridStroke.a * radialFade * 0.65)
+            ..color = pal.hexGridStroke.withValues(alpha: pal.hexGridStroke.a * radialFade * 0.55)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = pal.isDark ? 0.65 : 0.75,
+            ..strokeWidth = 0.7,
         );
       }
     }
 
-    // Subtle conduits from cluster anchor to outer nodes: active = amber, idle = muted graphite
-    for (final cluster in clusters) {
-      for (final node in cluster.hexNodes) {
-        if ((node.center - cluster.anchor).distance < 6) continue;
-        canvas.drawLine(
-          cluster.anchor,
-          node.center,
-          Paint()
-            ..color = node.cell.busy
-                ? pal.amber.withValues(alpha: pal.isDark ? 0.52 : 0.42)
-                : pal.textMuted.withValues(alpha: pal.isDark ? 0.18 : 0.22)
-            ..strokeWidth = node.cell.busy ? 1.35 : 0.85,
-        );
-      }
-    }
-
-    // 2) Subtle outer empty hex slots (receded graphite in dark mode).
-    for (final cluster in clusters) {
-      for (final empty in cluster.emptySlots) {
-        final path = _roundedHexPath(empty.center, empty.radius - 2.0, cornerFrac: 0.16);
-        canvas.drawPath(
-          path,
-          Paint()
-            ..color = pal.textMuted.withValues(alpha: pal.isDark ? 0.14 : 0.20)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.8,
-        );
-        canvas.drawPath(
-          path,
-          Paint()
-            ..color = pal.isDark
-                ? const Color(0xFF141820).withValues(alpha: 0.36)
-                : const Color(0xFFEBE6DC).withValues(alpha: 0.35),
-        );
-      }
-    }
-
-    // 3) Cross-device glowing energy conduits.
+    // 2) Cross-device dashed amber conduits with travelling pulse dot (1:1 velon-06a/06b)
     if (clusters.length > 1) {
-      for (int i = 1; i < clusters.length; i++) {
-        final a = clusters.first.anchor;
-        final b = clusters[i].anchor;
-        final path = Path()
-          ..moveTo(a.dx, a.dy)
-          ..lineTo(b.dx, b.dy);
-        canvas.drawPath(
-          path,
+      final linePaint = Paint()
+        ..color = pal.amber.withValues(alpha: pal.isDark ? 0.58 : 0.74)
+        ..strokeWidth = 1.25
+        ..strokeCap = StrokeCap.round;
+      for (int i = 0; i < clusters.length; i++) {
+        final nextIdx = (i + 1) % clusters.length;
+        if (clusters.length == 2 && i == 1) break;
+        final a = clusters[i].anchor;
+        final b = clusters[nextIdx].anchor;
+        _drawDashedLine(canvas, a, b, linePaint);
+        final t = (phase + i * 0.31) % 1.0;
+        final pos = Offset.lerp(a, b, t)!;
+        canvas.drawCircle(
+          pos,
+          5.0,
           Paint()
-            ..color = pal.amber.withValues(alpha: pal.isDark ? 0.56 : 0.72)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5,
+            ..color = pal.amberGlow.withValues(alpha: 0.35)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
         );
-        final pos = Offset.lerp(a, b, (phase + i * 0.27) % 1.0)!;
-        canvas.drawCircle(pos, 3.0, Paint()..color = pal.amberGlow);
+        canvas.drawCircle(pos, 2.8, Paint()..color = pal.amberGlow);
       }
     }
 
-    // 4) Hex agent nodes with busy water wave fill & crisp status rim.
+    // 3) Rounded hex agent tiles with elevated ceramic/OLED depth & amber active halo
     for (final cluster in clusters) {
       for (final p in cluster.hexNodes) {
-        final path = _roundedHexPath(p.center, p.radius, cornerFrac: 0.20);
+        final path = _roundedHexPath(p.center, p.radius, cornerFrac: 0.22);
         final isSelected = p.cell.id == selectedCellId;
         final isBusy = p.cell.busy;
         final isWaiting = p.cell.waiting || p.cell.asks.isNotEmpty;
 
+        // Grounded soft shadow on light mode; warm amber aura on busy dark/light
+        if (!pal.isDark) {
+          canvas.save();
+          canvas.translate(0, 3);
+          canvas.drawPath(
+            path,
+            Paint()
+              ..color = const Color(0xFF1A1610).withValues(alpha: 0.08)
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+          );
+          canvas.restore();
+        }
         if (isBusy) {
           final pulse = 0.55 + 0.45 * math.sin(phase * math.pi * 2);
-          canvas.drawCircle(
-            p.center,
-            p.radius * 0.95,
+          canvas.drawPath(
+            path,
             Paint()
-              ..color = pal.amber.withValues(alpha: 0.12 + 0.10 * pulse)
-              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+              ..color = pal.amber.withValues(alpha: (pal.isDark ? 0.32 : 0.22) + 0.14 * pulse)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 6.5
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
           );
         }
 
+        // Hex fill
         canvas.drawPath(
           path,
           Paint()
@@ -615,45 +703,20 @@ class _EvaHiveCanvasPainter extends CustomPainter {
             ..style = PaintingStyle.fill,
         );
 
-        if (isBusy) {
-          canvas.save();
-          canvas.clipPath(path);
-          final rect = Rect.fromCircle(center: p.center, radius: p.radius);
-          final level = 0.44 + 0.06 * math.sin(phase * math.pi * 2);
-          final waterTop = rect.bottom - rect.height * level;
-          final wave = Path()..moveTo(rect.left - 4, waterTop);
-          for (double x = rect.left - 4; x <= rect.right + 4; x += 4) {
-            wave.lineTo(x, waterTop + 2.2 * math.sin((x / 13.0) + phase * math.pi * 4));
-          }
-          wave
-            ..lineTo(rect.right + 4, rect.bottom + 4)
-            ..lineTo(rect.left - 4, rect.bottom + 4)
-            ..close();
-          canvas.drawPath(
-            wave,
-            Paint()
-              ..shader = LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [pal.amber.withValues(alpha: 0.32), pal.amber.withValues(alpha: 0.52)],
-              ).createShader(rect),
-          );
-          canvas.restore();
-        }
-
+        // Crisp rim
         final rimColor = isWaiting
-            ? pal.nervRed.withValues(alpha: 0.88)
+            ? pal.nervRed.withValues(alpha: 0.85)
             : isSelected
-            ? pal.accent
-            : isBusy
-            ? pal.amber.withValues(alpha: 0.92)
-            : pal.hexNodeStroke;
+                ? pal.accent
+                : isBusy
+                    ? pal.amber
+                    : pal.hexNodeStroke;
         canvas.drawPath(
           path,
           Paint()
             ..color = rimColor
             ..style = PaintingStyle.stroke
-            ..strokeWidth = isSelected || isBusy || isWaiting ? 1.8 : 0.95,
+            ..strokeWidth = isSelected || isBusy || isWaiting ? 1.85 : 1.0,
         );
       }
     }

@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
+import '../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../state/hive_state.dart';
 import '../chat/empty_actions.dart' show quietCardRim;
 import '../chat/render/markdown_body.dart';
@@ -126,6 +127,8 @@ class _RoomPageState extends ConsumerState<RoomPage> {
     final question = room.question, to = view.seats[_to], stuck = model.stuck(room, now);
 
     final wide = MediaQuery.sizeOf(context).width >= HivePage.wideMin;
+    final showTopBoardOnMobile = evaUiBuild && !wide && view.tasks.isNotEmpty;
+    final isDark = theme.brightness == Brightness.dark;
     // What waits under the talk: work going on, what is held up, the line to write on.
     final foot = <Widget>[
       RoomDock(
@@ -133,7 +136,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
         model: model,
         now: now,
         stuck: stuck,
-        opens: !wide,
+        opens: !wide && !showTopBoardOnMobile,
         onOpen: (cell) => _enter(model, room, cell),
       ),
       // Answered here; a Host that does not say what is asked still names who waits.
@@ -161,8 +164,42 @@ class _RoomPageState extends ConsumerState<RoomPage> {
             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
         ),
-      if (question != null && watch != null)
+      if (question != null && watch != null && !showTopBoardOnMobile)
         _Question(key: ValueKey(question.rev), room: room, task: question, watch: watch),
+      // Unit-03 quick @mention bar right above composer (1:1 velon-07a / 07b)
+      if (evaUiBuild && watch != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 7,
+              children: [
+                _evaRecipientChip(
+                  isDark: isDark,
+                  selected: _to == null,
+                  label: l10n.hiveEverybody,
+                  onTap: () {
+                    Feel.tick();
+                    setState(() => _to = null);
+                  },
+                ),
+                for (final seat in view.seats.values)
+                  _evaRecipientChip(
+                    isDark: isDark,
+                    selected: _to == seat.id,
+                    label: hiveSeatName(seat),
+                    leading: HiveMark(seat.agent, name: seat.label, size: 17),
+                    onTap: () {
+                      Feel.tick();
+                      setState(() => _to = _to == seat.id ? null : seat.id);
+                      _line.requestFocus();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
       // One composer, as the chat has one: whom the words are for, the words, and sending them.
       if (watch != null)
         Padding(
@@ -298,6 +335,16 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                         ),
                       )
                     else ...[
+                      if (showTopBoardOnMobile)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: RoomBoard(
+                            room: room,
+                            model: model,
+                            now: now,
+                            most: MediaQuery.sizeOf(context).height * 0.34,
+                          ),
+                        ),
                       Expanded(child: _talk(context, room, model, events, now)),
                       ...foot,
                     ],
@@ -306,6 +353,55 @@ class _RoomPageState extends ConsumerState<RoomPage> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _evaRecipientChip({
+    required bool isDark,
+    required bool selected,
+    required String label,
+    Widget? leading,
+    required VoidCallback onTap,
+  }) {
+    final bg = selected
+        ? (isDark ? const Color(0xFFF3EFE6) : const Color(0xFFCB190F))
+        : (isDark ? const Color(0xFF131822) : const Color(0xFFFFFEFA));
+    final fg = selected
+        ? (isDark ? const Color(0xFF14171D) : Colors.white)
+        : (isDark ? const Color(0xFFDCE1EB) : const Color(0xFF282B32));
+    final border = selected
+        ? Colors.transparent
+        : (isDark
+            ? Colors.white.withValues(alpha: 0.12)
+            : const Color(0xFF17191E).withValues(alpha: 0.10));
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: 32,
+        padding: EdgeInsetsDirectional.only(start: leading == null ? 13 : 8, end: 12),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: border, width: 0.85),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            ?leading,
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.2,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                color: fg,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -734,8 +830,18 @@ class _WordsState extends State<_Words> {
         ),
       ),
     );
+    final evaLightUser = evaUiBuild && you && !tint.dark;
+    final evaDarkUser = evaUiBuild && you && tint.dark;
+    final bubbleColor = evaLightUser
+        ? const Color(0xFF20232A)
+        : evaDarkUser
+        ? const Color(0xFF171C27)
+        : evaUiBuild
+        ? (tint.dark ? const Color(0xFF0F131B) : const Color(0xFFFFFEFA))
+        : (you ? scheme.primary.withValues(alpha: 0.13) : Colors.white.withValues(alpha: tint.dark ? 0.08 : 0.64));
+    final bubbleTextColor = evaLightUser ? Colors.white : null;
     final bubble = Material(
-      color: you ? scheme.primary.withValues(alpha: 0.13) : Colors.white.withValues(alpha: tint.dark ? 0.08 : 0.64),
+      color: bubbleColor,
       shape: RoundedSuperellipseBorder(
         borderRadius: BorderRadius.only(
           topLeft: Radius.circular(you ? AppShape.lg : AppShape.xs),
@@ -743,74 +849,105 @@ class _WordsState extends State<_Words> {
           bottomLeft: const Radius.circular(AppShape.lg),
           bottomRight: const Radius.circular(AppShape.lg),
         ),
-        side: you ? BorderSide.none : BorderSide(color: quietCardRim(theme), width: 0.5),
+        side: you
+            ? (evaDarkUser ? BorderSide(color: Colors.white.withValues(alpha: 0.10), width: 0.8) : BorderSide.none)
+            : BorderSide(
+                color: evaUiBuild
+                    ? (tint.dark
+                        ? Colors.white.withValues(alpha: 0.09)
+                        : const Color(0xFF17191E).withValues(alpha: 0.08))
+                    : quietCardRim(theme),
+                width: evaUiBuild ? 0.85 : 0.5,
+              ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: _long ? () => setState(() => _open = !_open) : null,
         onLongPress: feelPress(() => unawaited(Clipboard.setData(ClipboardData(text: event.text)))),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(13, 8, 13, 9),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.quote case final quote?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 5),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(left: BorderSide(color: tint.ghost.withValues(alpha: 0.3), width: 2)),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: Text(
-                        '${widget.model.who(quote.from)?.name ?? ''}：${quote.headline}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+          child: DefaultTextStyle.merge(
+            style: bubbleTextColor != null ? TextStyle(color: bubbleTextColor) : const TextStyle(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (widget.quote case final quote?)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          left: BorderSide(
+                            color: evaUiBuild
+                                ? (tint.dark ? const Color(0xFFFFB32B) : const Color(0xFFCB190F))
+                                : tint.ghost.withValues(alpha: 0.3),
+                            width: evaUiBuild ? 2.4 : 2,
+                          ),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Text(
+                          '${widget.model.who(quote.from)?.name ?? ''}：${quote.headline}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              if (to != null && !plain) Padding(padding: const EdgeInsets.only(bottom: 3), child: mention),
-              if (_long) ...[
-                if (!_open)
-                  Text(event.headline, maxLines: 4, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium),
-                ExpandReveal(
-                  open: _open,
-                  child: MarkdownBody(text: event.text, selectable: false),
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 4,
-                  children: [
-                    Text(_open ? l10n.roomLess : l10n.roomWhole(event.text.length), style: faint),
-                    AnimatedRotation(
-                      turns: _open ? 0.5 : 0,
-                      duration: AppMotion.of(context, AppMotion.standard),
-                      curve: AppMotion.std,
-                      child: Icon(AppIcons.expand, size: 11, color: faint?.color),
+                if (to != null && !plain) Padding(padding: const EdgeInsets.only(bottom: 3), child: mention),
+                if (_long) ...[
+                  if (!_open)
+                    Text(
+                      event.headline,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: bubbleTextColor),
                     ),
-                  ],
-                ),
-              ] else if (plain && to != null)
-                Text.rich(
-                  TextSpan(
+                  ExpandReveal(
+                    open: _open,
+                    child: evaLightUser
+                        ? Text(event.text.trim(), style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white))
+                        : MarkdownBody(text: event.text, selectable: false),
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
                     children: [
-                      WidgetSpan(
-                        alignment: PlaceholderAlignment.middle,
-                        child: Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: mention),
+                      Text(_open ? l10n.roomLess : l10n.roomWhole(event.text.length), style: faint),
+                      AnimatedRotation(
+                        turns: _open ? 0.5 : 0,
+                        duration: AppMotion.of(context, AppMotion.standard),
+                        curve: AppMotion.std,
+                        child: Icon(AppIcons.expand, size: 11, color: faint?.color),
                       ),
-                      TextSpan(text: event.text.trim()),
                     ],
                   ),
-                  style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
-                )
-              else
-                MarkdownBody(text: event.text, selectable: false),
-            ],
+                ] else if (plain && to != null)
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: mention),
+                        ),
+                        TextSpan(text: event.text.trim()),
+                      ],
+                    ),
+                    style: theme.textTheme.bodyMedium?.copyWith(height: 1.5, color: bubbleTextColor),
+                  )
+                else if (evaLightUser)
+                  Text(
+                    event.text.trim(),
+                    style: theme.textTheme.bodyMedium?.copyWith(height: 1.48, color: Colors.white),
+                  )
+                else
+                  MarkdownBody(text: event.text, selectable: false),
+              ],
+            ),
           ),
         ),
       ),

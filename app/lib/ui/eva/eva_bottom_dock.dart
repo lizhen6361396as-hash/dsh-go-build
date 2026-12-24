@@ -42,35 +42,52 @@ class EvaBottomChamferBar extends StatelessWidget {
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final isDark = tokens.isDark;
     final resolvedSlot = activeSlot ?? (activeIndex == 1 ? 2 : 1);
-    final dockBg = isDark ? const Color(0xFF161A22).withValues(alpha: 0.92) : const Color(0xFFFFFEFA);
-    final dockBorder = isDark
-        ? Colors.white.withValues(alpha: 0.13)
-        : const Color(0xFF17191E).withValues(alpha: 0.10);
 
     return ColoredBox(
       color: isDark ? const Color(0xFF06080C) : tokens.canvasBg,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(14, 6, 14, bottomPad > 0 ? bottomPad + 6 : 10),
+        padding: EdgeInsets.fromLTRB(12, 6, 12, bottomPad > 0 ? bottomPad + 6 : 10),
         child: Center(
           heightFactor: 1.0,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 368),
+            constraints: const BoxConstraints(maxWidth: 380),
             child: EvaChamferBox.all(
-              cut: 11,
-              color: dockBg,
-              borderColor: dockBorder,
-              borderWidth: 0.9,
-              topHighlight: Colors.white.withValues(alpha: isDark ? 0.15 : 0.90),
+              cut: 16,
+              gradient: isDark
+                  ? const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFF1A202B), Color(0xFF0F131B), Color(0xFF0A0D13)],
+                    )
+                  : const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFFFDFCF8), Color(0xFFF3EFE6), Color(0xFFEBE6DB)],
+                    ),
+              borderGradient: isDark
+                  ? const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFF647084), Color(0xFF28303E), Color(0xFF444E60)],
+                    )
+                  : const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFFFFFFFF), Color(0xFFD6D0C4)],
+                    ),
+              borderWidth: isDark ? 1.2 : 1.25,
+              topHighlight: Colors.white.withValues(alpha: isDark ? 0.36 : 0.96),
+              innerBevelColor: Colors.white.withValues(alpha: isDark ? 0.06 : 0.72),
               shadows: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.10),
-                  blurRadius: 22,
+                  color: Colors.black.withValues(alpha: isDark ? 0.56 : 0.12),
+                  blurRadius: isDark ? 20 : 18,
                   offset: const Offset(0, 7),
                 ),
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.06),
-                  blurRadius: 3,
-                  offset: const Offset(0, 1),
+                  color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.06),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
                 ),
               ],
               padding: const EdgeInsets.all(5),
@@ -85,6 +102,7 @@ class EvaBottomChamferBar extends StatelessWidget {
                       icon: Icons.home_outlined,
                       activeIcon: Icons.home_rounded,
                       hasDot: false,
+                      edgeLeft: true,
                       onTap: onSelectHome,
                     ),
                     _slot(
@@ -113,6 +131,7 @@ class EvaBottomChamferBar extends StatelessWidget {
                       icon: Icons.hexagon_outlined,
                       activeIcon: Icons.hexagon_rounded,
                       hasDot: false,
+                      edgeRight: true,
                       onTap: onSelectCores,
                     ),
                   ],
@@ -132,11 +151,12 @@ class EvaBottomChamferBar extends StatelessWidget {
     required IconData icon,
     required IconData activeIcon,
     required bool hasDot,
+    bool edgeLeft = false,
+    bool edgeRight = false,
     required VoidCallback onTap,
   }) {
-    final pillBg = isDark ? const Color(0xFFF2F0E9) : const Color(0xFF17191E);
-    final activeFg = isDark ? const Color(0xFF17191E) : Colors.white;
-    final idleFg = isDark ? const Color(0xFF9EA6B4) : const Color(0xFF54524C);
+    final activeFg = isDark ? const Color(0xFF14171D) : const Color(0xFFFBF9F4);
+    final idleFg = isDark ? const Color(0xFFA2ABB9) : const Color(0xFF4F4D47);
 
     return Expanded(
       child: GestureDetector(
@@ -152,20 +172,39 @@ class EvaBottomChamferBar extends StatelessWidget {
           child: SizedBox(
             height: 52,
             child: active
-                ? EvaChamferBox.all(
-                    cut: 8,
-                    color: pillBg,
+                ? EvaChamferBox(
+                    tl: edgeLeft ? 12 : 9,
+                    bl: edgeLeft ? 12 : 9,
+                    tr: edgeRight ? 12 : 9,
+                    br: edgeRight ? 12 : 9,
+                    leftSlant: isDark && edgeLeft ? 10 : 0,
+                    gradient: isDark
+                        ? const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFFF6F2E8), Color(0xFFE6E0D2), Color(0xFFDAD3C3)],
+                          )
+                        : const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xFF282D37), Color(0xFF15181E), Color(0xFF0E1015)],
+                          ),
+                    borderColor: isDark
+                        ? Colors.white.withValues(alpha: 0.72)
+                        : Colors.black.withValues(alpha: 0.55),
+                    borderWidth: 0.9,
+                    topHighlight: Colors.white.withValues(alpha: isDark ? 0.9 : 0.22),
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
+                        // Signature glowing slanted crimson LED indicator slash on light active keycap (1:1 velon-01-light-home-v3.png)
                         if (!isDark)
-                          const Positioned(
-                            left: 7,
-                            top: 6,
-                            child: SizedBox(
-                              width: 3.5,
-                              height: 3.5,
-                              child: ColoredBox(color: Color(0xFFCB190F)),
+                          Positioned(
+                            left: 9,
+                            top: 7,
+                            child: CustomPaint(
+                              size: const Size(9, 9),
+                              painter: _CrimsonLedSlashPainter(),
                             ),
                           ),
                         Column(
@@ -178,7 +217,7 @@ class EvaBottomChamferBar extends StatelessWidget {
                               maxLines: 1,
                               style: TextStyle(
                                 fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                                 height: 1.0,
                                 color: activeFg,
                               ),
@@ -297,4 +336,40 @@ class _CrosshairReticlePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CrosshairReticlePainter old) => old.color != color;
+}
+
+class _CrimsonLedSlashPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p0 = Offset(size.width * 0.85, size.height * 0.10);
+    final p1 = Offset(size.width * 0.15, size.height * 0.85);
+    canvas.drawLine(
+      p0,
+      p1,
+      Paint()
+        ..color = const Color(0xFFFF3024).withValues(alpha: 0.72)
+        ..strokeWidth = 5.0
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.2),
+    );
+    canvas.drawLine(
+      p0,
+      p1,
+      Paint()
+        ..color = const Color(0xFFFF5A42)
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      p0,
+      p1,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.82)
+        ..strokeWidth = 0.9
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CrimsonLedSlashPainter old) => false;
 }

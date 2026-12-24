@@ -1,6 +1,7 @@
 package io.github.ccch1mneyyy.dsh_app
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -25,6 +26,7 @@ import android.view.ViewGroup
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import io.github.ccch1mneyyy.dsh_app.companion.CompanionAssistant
 import io.github.ccch1mneyyy.dsh_app.launch.LaunchScreen
@@ -39,6 +41,8 @@ import java.util.TimeZone
 
 class MainActivity : FlutterActivity() {
     private var appChannel: MethodChannel? = null
+    private var batteryChannel: EventChannel? = null
+    private var batteryReceiver: BroadcastReceiver? = null
     private val assistantMain = Handler(Looper.getMainLooper())
     private var assistantYield: MethodChannel.Result? = null
     private val assistantYieldTimeout = Runnable { finishAssistantYield(false) }
@@ -219,27 +223,74 @@ class MainActivity : FlutterActivity() {
         assistantYield = null
     }
 
+    private fun readBatterySnapshot(intent: Intent? = null, forcedPlugged: Boolean? = null): Map<String, Any?> {
+        val batteryIntent = intent?.takeIf { it.action == Intent.ACTION_BATTERY_CHANGED }
+            ?: registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val plugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val pct = if (level >= 0 && scale > 0) ((level * 100) / scale).coerceIn(0, 100) else null
+        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING
+        val isPlugged = forcedPlugged ?: (plugged != 0 || isCharging)
+        return mapOf(
+            "level" to pct,
+            "isPlugged" to isPlugged,
+            "isCharging" to (if (forcedPlugged == false) false else isCharging),
+        )
+    }
+
+    private fun unregisterBatteryReceiver() {
+        batteryReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: IllegalArgumentException) {}
+        }
+        batteryReceiver = null
+    }
+
     /** Per activity: the handler acts on this activity, so it goes with it (see [cleanUpFlutterEngine]). */
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         textActions = CachedTextActions.install(flutterEngine)
+        batteryChannel = EventChannel(flutterEngine.dartExecutor.binaryMessenger, "dsh/battery")
+        batteryChannel!!.setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                unregisterBatteryReceiver()
+                if (events == null) return
+                events.success(readBatterySnapshot())
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context?, intent: Intent?) {
+                        val forcedPlugged = when (intent?.action) {
+                            Intent.ACTION_POWER_CONNECTED -> true
+                            Intent.ACTION_POWER_DISCONNECTED -> false
+                            else -> null
+                        }
+                        events.success(readBatterySnapshot(intent, forcedPlugged))
+                    }
+                }
+                val filter = IntentFilter().apply {
+                    addAction(Intent.ACTION_BATTERY_CHANGED)
+                    addAction(Intent.ACTION_POWER_CONNECTED)
+                    addAction(Intent.ACTION_POWER_DISCONNECTED)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    registerReceiver(receiver, filter)
+                }
+                batteryReceiver = receiver
+            }
+
+            override fun onCancel(arguments: Any?) {
+                unregisterBatteryReceiver()
+            }
+        })
         appChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dsh/app")
         appChannel!!.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getTimeZoneId" -> result.success(TimeZone.getDefault().id)
-                "getBatteryStatus" -> {
-                    val intent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-                    val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-                    val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-                    val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-                    val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-                    val pct = if (level >= 0 && scale > 0) ((level * 100) / scale).coerceIn(0, 100) else null
-                    result.success(mapOf(
-                        "level" to pct,
-                        "isPlugged" to (plugged != 0),
-                        "isCharging" to (status == BatteryManager.BATTERY_STATUS_CHARGING),
-                    ))
-                }
+                "getBatteryStatus" -> result.success(readBatterySnapshot())
                 "companionAssistantStatus" -> result.success(mapOf(
                     "selected" to CompanionAssistant.selected(this),
                     "sharePage" to CompanionAssistant.sharePage(this),
@@ -304,6 +355,9 @@ class MainActivity : FlutterActivity() {
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         finishAssistantYield(false)
+        unregisterBatteryReceiver()
+        batteryChannel?.setStreamHandler(null)
+        batteryChannel = null
         appChannel?.setMethodCallHandler(null)
         appChannel = null
         textActions = null
