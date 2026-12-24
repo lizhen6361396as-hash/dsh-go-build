@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
+import '../../state/agent_archive_state.dart';
 import '../../state/agent_live_state.dart';
 import '../../state/eva_ui_state.dart';
 import '../../state/hive_state.dart';
+import '../common/brief_notice.dart';
 import '../hive/hive_bits.dart' show hiveAgo, hiveEventListed, hiveEventText, roomStatus;
 import '../hive/hive_front.dart';
 import '../hive/new_room_sheet.dart';
@@ -38,6 +40,70 @@ class EvaHiveTab extends ConsumerStatefulWidget {
 
 class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
   String? _selectedCellId;
+  bool _showArchivedRooms = false;
+
+  String _roomKey(String roomId) => 'hive:$roomId';
+
+  Future<void> _showRoomMenu(HiveRoom room, {required bool isArchived}) async {
+    Feel.tick();
+    final key = _roomKey(room.id);
+    final title = room.view.title.isNotEmpty ? room.view.title : '协作群';
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(isArchived ? Icons.unarchive_outlined : Icons.archive_outlined),
+              title: Text(isArchived ? '恢复协作群' : '归档协作群'),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                if (isArchived) {
+                  await ref.read(agentArchiveProvider.notifier).restore(key);
+                } else {
+                  await ref.read(agentArchiveProvider.notifier).archive(key);
+                }
+                if (mounted) {
+                  showBriefNotice(context, isArchived ? '已恢复「$title」' : '已归档「$title」');
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+              title: const Text('删除群聊', style: TextStyle(color: Colors.redAccent)),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (dCtx) => AlertDialog(
+                    title: const Text('删除协作群'),
+                    content: Text('确定删除群聊「$title」？若有运行中的成员将先自动停止。'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.of(dCtx).pop(false), child: const Text('取消')),
+                      FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+                        onPressed: () => Navigator.of(dCtx).pop(true),
+                        child: const Text('删除'),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirmed != true || !mounted) return;
+                try {
+                  await room.source.watch?.stopRoom(room.id);
+                } catch (_) {}
+                await ref.read(agentArchiveProvider.notifier).deleteForever(key);
+                if (mounted) {
+                  showBriefNotice(context, '已删除群聊「$title」');
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<void> _createRoom() async {
     Feel.tick();
@@ -391,8 +457,23 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
     final deviceCount = model.devices.isEmpty ? 1 : model.devices.length;
     final agentCells = model.cells.values.where((c) => !c.isYou).toList();
     final busyCount = agentCells.where((c) => c.busy).length;
-    final rooms = [...model.rooms]..sort((a, b) => b.last.compareTo(a.last));
-    final recentEvents = model.events.where(hiveEventListed).toList().reversed.take(8).toList();
+    final hiveArchive = ref.watch(agentArchiveProvider);
+    final allRooms = [...model.rooms]..sort((a, b) => b.last.compareTo(a.last));
+    final activeRooms = allRooms.where((r) => !hiveArchive.isHidden(_roomKey(r.id))).toList();
+    final archivedRooms = allRooms
+        .where((r) => hiveArchive.archived.contains(_roomKey(r.id)) && !hiveArchive.deleted.contains(_roomKey(r.id)))
+        .toList();
+    final rooms = _showArchivedRooms ? archivedRooms : activeRooms;
+    final hiddenRoomIds = {
+      for (final r in allRooms)
+        if (hiveArchive.isHidden(_roomKey(r.id))) r.id,
+    };
+    final recentEvents = model.events
+        .where((e) => hiveEventListed(e) && (e.room == null || !hiddenRoomIds.contains(e.room)))
+        .toList()
+        .reversed
+        .take(8)
+        .toList();
 
     final cardFill = isDark ? const Color(0xFF0D1118) : const Color(0xFFFFFEFA);
     final cardBorder = isDark
@@ -545,8 +626,27 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
               pal: pal,
             ),
 
-            // 4) Unit-03 Two-Column Room Cards (1:1 velon-06a/06b)
+            // 4) Unit-03 Two-Column Room Cards (1:1 velon-06a/06b, with archive & delete support)
             const SizedBox(height: 12),
+            if (archivedRooms.isNotEmpty || _showArchivedRooms)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    ChoiceChip(
+                      label: Text('协作群 (${activeRooms.length})'),
+                      selected: !_showArchivedRooms,
+                      onSelected: (_) => setState(() => _showArchivedRooms = false),
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: Text('已归档 (${archivedRooms.length})'),
+                      selected: _showArchivedRooms,
+                      onSelected: (_) => setState(() => _showArchivedRooms = true),
+                    ),
+                  ],
+                ),
+              ),
             if (rooms.isEmpty)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
@@ -596,6 +696,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                           cardFill: cardFill,
                           cardBorder: cardBorder,
                           onTap: () => _openRoom(rooms[i].id),
+                          onMenu: () => unawaited(_showRoomMenu(rooms[i], isArchived: _showArchivedRooms)),
                         ),
                       ),
                       if (i + 1 < rooms.length) ...[
@@ -609,6 +710,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                             cardFill: cardFill,
                             cardBorder: cardBorder,
                             onTap: () => _openRoom(rooms[i + 1].id),
+                            onMenu: () => unawaited(_showRoomMenu(rooms[i + 1], isArchived: _showArchivedRooms)),
                           ),
                         ),
                       ] else if (rooms.length > 1) ...[
@@ -733,6 +835,7 @@ class _Unit03RoomCard extends StatelessWidget {
     required this.cardFill,
     required this.cardBorder,
     required this.onTap,
+    required this.onMenu,
   });
 
   final HiveRoom room;
@@ -742,6 +845,7 @@ class _Unit03RoomCard extends StatelessWidget {
   final Color cardFill;
   final Color cardBorder;
   final VoidCallback onTap;
+  final VoidCallback onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -780,8 +884,9 @@ class _Unit03RoomCard extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onTap,
+            onLongPress: onMenu,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
+              padding: const EdgeInsets.fromLTRB(13, 12, 10, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -800,7 +905,7 @@ class _Unit03RoomCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -814,6 +919,15 @@ class _Unit03RoomCard extends StatelessWidget {
                                 isDark: pal.isDark,
                               ),
                             ),
+                          const SizedBox(width: 2),
+                          InkResponse(
+                            onTap: onMenu,
+                            radius: 16,
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: Icon(Icons.more_horiz_rounded, size: 18, color: pal.textSecondary),
+                            ),
+                          ),
                         ],
                       ),
                     ],

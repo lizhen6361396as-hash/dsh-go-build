@@ -256,17 +256,8 @@ export function enforceAgyCreateLimit() {
   return { allowed: true };
 }
 
-/** Start/resume gate: only blocks when strictNetworkGuard is explicitly enabled. */
+/** Start/resume gate: proxy node selection is managed directly by the user. */
 export async function enforceAgyNetworkGate({ bypassCache = true } = {}) {
-  const s = loadGuard();
-  if (!s.strictNetworkGuard) return { allowed: true };
-  const guard = await checkClashGuard({ bypassCache });
-  if (!guard.ok) {
-    return {
-      allowed: false,
-      error: `风控拦截：${guard.title}（${guard.detail}）。已开启 Clash 强拦截模式，请先开启 Clash 并切到「${guard.expectedNode}」，或在风控守护中心关闭强制拦截。`,
-    };
-  }
   return { allowed: true };
 }
 
@@ -292,10 +283,6 @@ export async function enforceAgySend({
       allowed: false,
       error: `风控保护：已有 ${runningOthers} 个 Antigravity 对话正在运行，已触发并发上限（${s.maxConcurrentAgy} 路；默认 1 路，硬顶 ${MAX_CONCURRENT_AGY} 路）。请等待完成、先停止，或点「换模型交接」转交其他模型续跑。`,
     };
-  }
-  if (s.strictNetworkGuard) {
-    const guard = await checkClashGuard({ bypassCache });
-    if (!guard.ok) return { allowed: false, error: `风控拦截：${guard.title}（${guard.detail}）。已阻止本次发送，请先开启 Clash 并切回目标节点。` };
   }
   return { allowed: true };
 }

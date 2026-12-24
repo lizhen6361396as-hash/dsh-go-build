@@ -260,7 +260,7 @@ class EvaAgyWingPod extends StatelessWidget {
               const SizedBox(width: 4),
               const Expanded(
                 child: Text(
-                  'CLASH LOCK',
+                  'SAFE LOCK',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

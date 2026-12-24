@@ -441,54 +441,11 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
                     ),
                   ),
 
-                // Floating amber speech-bubble pill beneath active working node (1:1 velon-06a/06b "我来复核接口")
-                for (final p in allPlaced)
-                  if (p.cell.busy)
-                    Positioned(
-                      left: (p.center.dx - 58).clamp(6.0, math.max(6.0, width - 122)),
-                      top: p.center.dy + p.radius + 4,
-                      width: 116,
-                      child: IgnorePointer(
-                        child: Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                            decoration: BoxDecoration(
-                              color: widget.pal.isDark
-                                  ? const Color(0xFF2B200B).withValues(alpha: 0.92)
-                                  : const Color(0xFFFFFAF0),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: widget.pal.amber.withValues(alpha: widget.pal.isDark ? 0.52 : 0.65),
-                                width: 0.9,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: widget.pal.amber.withValues(alpha: widget.pal.isDark ? 0.16 : 0.10),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: Text(
-                              _busyPhrase(p.cell),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 10.6,
-                                fontWeight: FontWeight.w700,
-                                color: widget.pal.amber,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-
                 // Clean device cluster labels directly under each cluster
                 for (final c in clusters)
                   Positioned(
                     left: (c.labelPos.dx - 60).clamp(4.0, math.max(4.0, width - 124)),
-                    top: c.labelPos.dy - 4 + (c.hexNodes.any((n) => n.cell.busy) ? 16 : 0),
+                    top: c.labelPos.dy - 2,
                     width: 120,
                     child: IgnorePointer(
                       child: Text(
@@ -510,12 +467,6 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
         );
       },
     );
-  }
-
-  String _busyPhrase(HiveCell cell) {
-    final title = cell.task?.title.trim();
-    if (title != null && title.isNotEmpty) return title;
-    return '${cell.name} 协作中';
   }
 
   Widget _conduitPill({
