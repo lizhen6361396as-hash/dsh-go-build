@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -707,7 +708,8 @@ class EvaHeaderActionPill extends StatelessWidget {
   }
 }
 
-/// Dual-skin EVA 7-segment CustomPainter (100% byte-for-byte original 06369d77 geometry).
+/// EVA aerospace cockpit numeric display (`Oxanium Bold`, SIL OFL 1.1) with molten
+/// vertical luminance gradient, restrained OLED bloom, and tabular figures (zero jitter).
 class EvaSevenSegmentText extends StatelessWidget {
   const EvaSevenSegmentText({
     super.key,
@@ -728,206 +730,90 @@ class EvaSevenSegmentText extends StatelessWidget {
   final bool showGhostSegments;
   final String? semanticsLabel;
 
-  double _estimateWidth() {
-    final dw = digitHeight * 0.56;
-    final gap = digitHeight * 0.13;
-    double w = 0;
-    for (int i = 0; i < text.length; i++) {
-      final ch = text[i];
-      if (ch == ':' || ch == '.') {
-        w += digitHeight * 0.20;
-      } else if (ch == ' ') {
-        w += digitHeight * 0.22;
-      } else if (ch == '%') {
-        w += digitHeight * 0.42;
-      } else {
-        w += dw;
+  List<Color> _gradientColors(Color base) {
+    if (overrideLitColor != null) {
+      // Champagne-gold luxury readout for warm ivory/amber percentages, or custom tint gradient
+      if (base.r > 0.85 && base.g > 0.75) {
+        return const [Color(0xFFFFF8E4), Color(0xFFFFD48A), Color(0xFFFF9A38)];
       }
-      if (i < text.length - 1) w += gap;
+      return [
+        Color.lerp(base, Colors.white, 0.34)!,
+        base,
+        Color.lerp(base, Colors.black, 0.16)!,
+      ];
     }
-    return math.max(8.0, w);
+    if (skin == EvaClockSkin.roe) {
+      return const [Color(0xFFFF8A9B), Color(0xFFFF2345), Color(0xFFD40828)];
+    }
+    return const [Color(0xFFFFE47A), Color(0xFFFFA518), Color(0xFFFF6E00)];
   }
 
   @override
   Widget build(BuildContext context) {
-    final lit = overrideLitColor ??
-        (skin == EvaClockSkin.roe ? const Color(0xFFFF2345) : const Color(0xFFFFB32B));
-    final width = _estimateWidth();
+    final base = overrideLitColor ??
+        (skin == EvaClockSkin.roe ? const Color(0xFFFF2345) : const Color(0xFFFFA518));
+    final gradColors = _gradientColors(base);
+    final glowColor = overrideLitColor != null && base.r > 0.85 && base.g > 0.75
+        ? const Color(0xFFFFB248)
+        : base;
+    final hasPercent = text.endsWith('%') && text.length > 1;
+    final mainStr = hasPercent ? text.substring(0, text.length - 1) : text;
+    final fontSize = digitHeight * 0.96;
+
+    final shadows = glowScale > 0
+        ? <Shadow>[
+            Shadow(
+              color: glowColor.withValues(alpha: (0.48 * glowScale).clamp(0.0, 0.75)),
+              blurRadius: 4.0 * glowScale,
+            ),
+            Shadow(
+              color: glowColor.withValues(alpha: (0.30 * glowScale).clamp(0.0, 0.55)),
+              blurRadius: 12.0 * glowScale,
+            ),
+          ]
+        : null;
+
+    TextStyle makeStyle(double size, {double letterSpacing = 1.2}) => TextStyle(
+          fontFamily: 'Oxanium',
+          fontWeight: FontWeight.w700,
+          fontSize: size,
+          height: 0.94,
+          letterSpacing: letterSpacing,
+          color: Colors.white,
+          fontFeatures: const [FontFeature.tabularFigures()],
+          shadows: shadows,
+        );
+
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(mainStr, style: makeStyle(fontSize, letterSpacing: digitHeight >= 44 ? 1.8 : 0.9)),
+        if (hasPercent)
+          Padding(
+            padding: const EdgeInsets.only(left: 2.5),
+            child: Text('%', style: makeStyle(fontSize * 0.48, letterSpacing: 0)),
+          ),
+      ],
+    );
+
     return Semantics(
       label: semanticsLabel ?? text,
       child: RepaintBoundary(
-        child: SizedBox(
-          width: width,
-          height: digitHeight,
-          child: CustomPaint(
-            painter: _EvaSevenSegPainter(
-              text: text,
-              skin: skin,
-              litColor: lit,
-              glowScale: glowScale,
-              showGhost: showGhostSegments,
-            ),
-          ),
+        child: ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: (bounds) => LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: gradColors,
+            stops: const [0.0, 0.52, 1.0],
+          ).createShader(bounds),
+          child: content,
         ),
       ),
     );
   }
-}
-
-class _EvaSevenSegPainter extends CustomPainter {
-  const _EvaSevenSegPainter({
-    required this.text,
-    required this.skin,
-    required this.litColor,
-    required this.glowScale,
-    required this.showGhost,
-  });
-
-  final String text;
-  final EvaClockSkin skin;
-  final Color litColor;
-  final double glowScale;
-  final bool showGhost;
-
-  static const Map<String, int> _masks = {
-    '0': 1 | 2 | 4 | 8 | 16 | 32,
-    '1': 2 | 4,
-    '2': 1 | 2 | 64 | 16 | 8,
-    '3': 1 | 2 | 64 | 4 | 8,
-    '4': 32 | 64 | 2 | 4,
-    '5': 1 | 32 | 64 | 4 | 8,
-    '6': 1 | 32 | 64 | 4 | 8 | 16,
-    '7': 1 | 2 | 4,
-    '8': 1 | 2 | 4 | 8 | 16 | 32 | 64,
-    '9': 1 | 2 | 4 | 8 | 32 | 64,
-    '-': 64,
-    '—': 64,
-  };
-
-  Path _hSeg(double x, double y, double len, double t, {required bool isRoe}) {
-    final h = t * 0.5;
-    final cut = isRoe ? h * 0.72 : h * 1.05;
-    return Path()
-      ..moveTo(x + cut, y - h)
-      ..lineTo(x + len - cut, y - h)
-      ..lineTo(x + len, y)
-      ..lineTo(x + len - cut, y + h)
-      ..lineTo(x + cut, y + h)
-      ..lineTo(x, y)
-      ..close();
-  }
-
-  Path _vSeg(double x, double y, double len, double t, {required bool isRoe}) {
-    final h = t * 0.5;
-    final cut = isRoe ? h * 0.72 : h * 1.05;
-    return Path()
-      ..moveTo(x, y)
-      ..lineTo(x + h, y + cut)
-      ..lineTo(x + h, y + len - cut)
-      ..lineTo(x, y + len)
-      ..lineTo(x - h, y + len - cut)
-      ..lineTo(x - h, y + cut)
-      ..close();
-  }
-
-  List<Path> _digitPaths(double ox, double w, double h) {
-    final isRoe = skin == EvaClockSkin.roe;
-    final t = h * (isRoe ? 0.145 : 0.13);
-    final gap = t * 0.24;
-    final halfT = t * 0.5;
-    final midY = h * 0.5;
-    return [
-      _hSeg(ox + halfT + gap, halfT, w - t - gap * 2, t, isRoe: isRoe),
-      _vSeg(ox + w - halfT, halfT + gap, midY - halfT - gap * 2, t, isRoe: isRoe),
-      _vSeg(ox + w - halfT, midY + gap, h - midY - halfT - gap * 2, t, isRoe: isRoe),
-      _hSeg(ox + halfT + gap, h - halfT, w - t - gap * 2, t, isRoe: isRoe),
-      _vSeg(ox + halfT, midY + gap, h - midY - halfT - gap * 2, t, isRoe: isRoe),
-      _vSeg(ox + halfT, halfT + gap, midY - halfT - gap * 2, t, isRoe: isRoe),
-      _hSeg(ox + halfT + gap, midY, w - t - gap * 2, t, isRoe: isRoe),
-    ];
-  }
-
-  void _drawGlowingPath(Canvas canvas, Path path) {
-    if (glowScale > 0) {
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = litColor.withValues(alpha: (0.14 * glowScale).clamp(0.0, 0.35))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4.5 * glowScale),
-      );
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = litColor.withValues(alpha: (0.34 * glowScale).clamp(0.0, 0.65))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.4 * glowScale),
-      );
-    }
-    canvas.drawPath(path, Paint()..color = litColor);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final h = size.height;
-    final dw = h * 0.56;
-    final charGap = h * 0.13;
-    final ghostPaint = Paint()..color = litColor.withValues(alpha: 0.055);
-    double x = 0;
-
-    for (int i = 0; i < text.length; i++) {
-      final ch = text[i];
-      if (ch == ':') {
-        final cw = h * 0.20;
-        final dot = h * 0.11;
-        final cx = x + cw * 0.5;
-        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.32), width: dot, height: dot)));
-        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h * 0.68), width: dot, height: dot)));
-        x += cw + charGap;
-      } else if (ch == '.') {
-        final cw = h * 0.20;
-        final dot = h * 0.12;
-        final cx = x + cw * 0.5;
-        _drawGlowingPath(canvas, Path()..addRect(Rect.fromCenter(center: Offset(cx, h - dot * 0.6), width: dot, height: dot)));
-        x += cw + charGap;
-      } else if (ch == ' ') {
-        x += h * 0.22 + charGap;
-      } else if (ch == '%') {
-        final cw = h * 0.42;
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '%',
-            style: TextStyle(
-              color: litColor.withValues(alpha: 0.92),
-              fontSize: h * 0.46,
-              fontWeight: FontWeight.w800,
-              fontFamily: 'JetBrainsMono',
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, Offset(x + 1, h - tp.height - 1));
-        x += cw + charGap;
-      } else {
-        final mask = _masks[ch] ?? 0;
-        final segs = _digitPaths(x, dw, h);
-        for (int s = 0; s < 7; s++) {
-          if ((mask & (1 << s)) != 0) {
-            _drawGlowingPath(canvas, segs[s]);
-          } else if (showGhost) {
-            canvas.drawPath(segs[s], ghostPaint);
-          }
-        }
-        x += dw + charGap;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _EvaSevenSegPainter old) =>
-      old.text != text ||
-      old.skin != skin ||
-      old.litColor != litColor ||
-      old.glowScale != glowScale ||
-      old.showGhost != showGhost;
 }
 
 /// Dark cockpit borderless OLED Activity Limit 24H clock strip (1:1 faithful to velon-02-dark-cockpit-v5.png).
@@ -976,7 +862,7 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
     final tickColor = isRoe ? Colors.white.withValues(alpha: 0.78) : const Color(0xFF7DD3FC);
     final externalOn = widget.isExternalPower == true;
     final hm = '${_two(_now.hour)}:${_two(_now.minute)}';
-    final ss = ':${_two(_now.second)}';
+    final ss = _two(_now.second);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -1045,10 +931,10 @@ class _EvaActivityClockStripState extends State<EvaActivityClockStrip> {
                               semanticsLabel: '当前时间 $hm$ss',
                             ),
                             Padding(
-                              padding: const EdgeInsets.only(left: 3, bottom: 1),
+                              padding: const EdgeInsets.only(left: 8, bottom: 2),
                               child: EvaSevenSegmentText(
                                 text: ss,
-                                digitHeight: 34,
+                                digitHeight: 35,
                                 skin: widget.skin,
                                 glowScale: 0.9,
                               ),
