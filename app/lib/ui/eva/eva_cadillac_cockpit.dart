@@ -412,14 +412,13 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
                     ),
                     const SizedBox(height: 14),
 
-                    // 4) Entry-Plug 45° Mechanical Chamfered Tactical Keys (GPT closing rule: clean, zero clutter)
+                    // 4) Entry-Plug 1:1 2K CNC Titanium Hardware Keys (`velon-02-dark-cockpit-v5.png` clean-plates)
                     _CockpitActionKey(
                       number: '01',
                       title: '終端對話',
                       subtitle: widget.totalSingleChats > 0
                           ? 'TERMINAL // ${widget.totalSingleChats} 條活躍會話'
                           : 'TERMINAL // LINK READY',
-                      bladeColor: const Color(0xFFFF2345),
                       numberColor: const Color(0xFFFF2345),
                       onTap: widget.onOpenChats,
                     ),
@@ -428,6 +427,7 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
                       children: [
                         Expanded(
                           child: _CockpitCompactSplitKey(
+                            plateAsset: 'assets/eva/plates/dark_btn_02.png',
                             code: 'UNIT // CORE',
                             number: '02',
                             title: '作戰核心',
@@ -438,6 +438,7 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
                         const SizedBox(width: 9),
                         Expanded(
                           child: _CockpitCompactSplitKey(
+                            plateAsset: 'assets/eva/plates/dark_btn_03.png',
                             code: 'MAGI // HIVE',
                             number: '03',
                             title: 'NERV 指揮部',
@@ -464,7 +465,6 @@ class _CockpitActionKey extends StatelessWidget {
     required this.number,
     required this.title,
     required this.subtitle,
-    required this.bladeColor,
     required this.numberColor,
     required this.onTap,
   });
@@ -472,7 +472,6 @@ class _CockpitActionKey extends StatelessWidget {
   final String number;
   final String title;
   final String subtitle;
-  final Color bladeColor;
   final Color numberColor;
   final VoidCallback onTap;
 
@@ -482,130 +481,70 @@ class _CockpitActionKey extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: EvaChamferBox(
-          tl: 3,
-          tr: 15,
-          br: 15,
-          bl: 3,
-          leftSlant: 16,
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF232B3A), Color(0xFF131822), Color(0xFF0A0D13)],
-            stops: [0.0, 0.42, 1.0],
-          ),
-          borderGradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF8392AC), Color(0xFF333D4F), Color(0xFF566278)],
-          ),
-          borderWidth: 1.3,
-          topHighlight: const Color(0xFFEAF1FF).withValues(alpha: 0.56),
-          innerBevelColor: Colors.white.withValues(alpha: 0.11),
-          bottomLipColor: const Color(0xFF05070B),
-          sheenColor: const Color(0xFFB4C8EB).withValues(alpha: 0.08),
-          shadows: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.65),
-              blurRadius: 16,
-              offset: const Offset(0, 7),
-            ),
-          ],
-          padding: EdgeInsets.zero,
-          child: IntrinsicHeight(
-            child: Stack(
-              children: [
-                // Flush-integrated slanted crimson plasma light pipe along the left chamfer (zero awkward gap)
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: 96,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.centerLeft,
-                          end: Alignment.centerRight,
-                          colors: [
-                            bladeColor.withValues(alpha: 0.30),
-                            bladeColor.withValues(alpha: 0.08),
-                            Colors.transparent,
-                          ],
-                          stops: const [0.0, 0.42, 1.0],
-                        ),
+        child: SizedBox(
+          height: 64,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Actual 2K CNC titanium plate with flush glowing plasma bar, ///// vents & >> chevrons
+              Image.asset(
+                'assets/eva/plates/dark_btn_01.png',
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.high,
+                gaplessPlayback: true,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(44, 0, 86, 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Text(
+                      number,
+                      style: TextStyle(
+                        fontFamily: 'EvaMatisse',
+                        fontSize: 31,
+                        fontWeight: FontWeight.w900,
+                        height: 1.0,
+                        color: numberColor,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: 24,
-                  child: IgnorePointer(
-                    child: CustomPaint(painter: _FlushLeftPlasmaRailPainter(color: bladeColor)),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(26, 11, 15, 11),
-                  child: Row(
-                    children: [
-                      Text(
-                        number,
-                        style: TextStyle(
-                          fontFamily: 'EvaMatisse',
-                          fontSize: 31,
-                          fontWeight: FontWeight.w900,
-                          height: 1.0,
-                          color: numberColor,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'EvaMatisse',
-                                fontSize: 20,
-                                fontWeight: FontWeight.w900,
-                                color: Color(0xFFF6F7FA),
-                              ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'EvaMatisse',
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFFF6F7FA),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'JetBrainsMono',
-                                fontSize: 9.2,
-                                letterSpacing: 0.65,
-                                color: Color(0xFF8893A8),
-                              ),
+                          ),
+                          const SizedBox(height: 1.5),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'JetBrainsMono',
+                              fontSize: 9.0,
+                              letterSpacing: 0.6,
+                              color: Color(0xFF8893A8),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      EvaMicroTickStrip(
-                        color: const Color(0xFF94A4BF).withValues(alpha: 0.58),
-                        count: 5,
-                        height: 8.5,
-                      ),
-                      const SizedBox(width: 10),
-                      EvaSharpChevron(color: bladeColor, size: 18, strokeWidth: 2.3, doubleChevron: true, glow: true),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -613,52 +552,9 @@ class _CockpitActionKey extends StatelessWidget {
   }
 }
 
-/// Flush-mounted slanted crimson plasma edge rail aligned 1:1 with EvaChamferBox(leftSlant: 16).
-class _FlushLeftPlasmaRailPainter extends CustomPainter {
-  const _FlushLeftPlasmaRailPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const slant = 16.0;
-    const barW = 7.5;
-    final path = Path()
-      ..moveTo(slant, 0)
-      ..lineTo(slant + barW, 0)
-      ..lineTo(barW, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color.withValues(alpha: 0.65)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7.5),
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [const Color(0xFFFF8674), color, const Color(0xFFD00B1E)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawLine(
-      Offset(slant + 2.0, 2),
-      Offset(2.0, size.height - 2),
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.80)
-        ..strokeWidth = 1.3,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _FlushLeftPlasmaRailPainter old) => old.color != color;
-}
-
 class _CockpitCompactSplitKey extends StatelessWidget {
   const _CockpitCompactSplitKey({
+    required this.plateAsset,
     required this.code,
     required this.number,
     required this.title,
@@ -667,6 +563,7 @@ class _CockpitCompactSplitKey extends StatelessWidget {
     this.badge = 0,
   });
 
+  final String plateAsset;
   final String code;
   final String number;
   final String title;
@@ -680,116 +577,102 @@ class _CockpitCompactSplitKey extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: EvaChamferBox(
-          tl: 9,
-          tr: 18,
-          br: 18,
-          bl: 9,
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF202735), Color(0xFF111620), Color(0xFF0A0D13)],
-            stops: [0.0, 0.44, 1.0],
-          ),
-          borderGradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF74829B), Color(0xFF2E3748), Color(0xFF4D586E)],
-          ),
-          borderWidth: 1.25,
-          topHighlight: const Color(0xFFE5EEFF).withValues(alpha: 0.48),
-          innerBevelColor: Colors.white.withValues(alpha: 0.09),
-          bottomLipColor: const Color(0xFF04060A),
-          sheenColor: accentColor.withValues(alpha: 0.09),
-          shadows: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.58),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
-            ),
-          ],
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        child: SizedBox(
+          height: 82,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              Row(
-                children: [
-                  Text(
-                    code,
-                    style: TextStyle(
-                      fontFamily: 'JetBrainsMono',
-                      fontSize: 8.8,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                      color: accentColor.withValues(alpha: 0.80),
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Container(
-                    width: 4.8,
-                    height: 4.8,
-                    decoration: BoxDecoration(
-                      color: accentColor,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(color: accentColor.withValues(alpha: 0.6), blurRadius: 4),
+              // Actual 2K CNC titanium pointed-right shell with glowing chevron & bottom micro-ticks
+              Image.asset(
+                plateAsset,
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.high,
+                gaplessPlayback: true,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(13, 10, 26, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          code,
+                          style: TextStyle(
+                            fontFamily: 'JetBrainsMono',
+                            fontSize: 8.6,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.55,
+                            color: accentColor.withValues(alpha: 0.85),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Container(
+                          width: 4.5,
+                          height: 4.5,
+                          decoration: BoxDecoration(
+                            color: accentColor,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(color: accentColor.withValues(alpha: 0.65), blurRadius: 4),
+                            ],
+                          ),
+                        ),
+                        const Spacer(),
+                        if (badge > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFF2345),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              badge > 9 ? '9+' : '$badge',
+                              style: const TextStyle(
+                                fontFamily: 'JetBrainsMono',
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
-                  ),
-                  const Spacer(),
-                  if (badge > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFF2345),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        badge > 9 ? '9+' : '$badge',
-                        style: const TextStyle(
-                          fontFamily: 'JetBrainsMono',
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                    const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Text(
+                          number,
+                          style: const TextStyle(
+                            fontFamily: 'EvaMatisse',
+                            fontSize: 22.5,
+                            fontWeight: FontWeight.w900,
+                            height: 1.0,
+                            color: Color(0xFFF6F7FA),
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'EvaMatisse',
+                              fontSize: 15.2,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFFF3F4F6),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 7),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Text(
-                    number,
-                    style: const TextStyle(
-                      fontFamily: 'EvaMatisse',
-                      fontSize: 23,
-                      fontWeight: FontWeight.w900,
-                      height: 1.0,
-                      color: Color(0xFFF6F7FA),
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'EvaMatisse',
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFFF3F4F6),
-                      ),
-                    ),
-                  ),
-                  EvaSharpChevron(color: accentColor, size: 17, strokeWidth: 2.2, glow: true),
-                ],
-              ),
-              const SizedBox(height: 7),
-              EvaMicroTickStrip(color: accentColor.withValues(alpha: 0.62), count: 11, height: 4.0),
             ],
           ),
         ),

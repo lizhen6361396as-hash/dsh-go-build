@@ -414,47 +414,38 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                                                 ),
                                               ],
                                             ),
-                                            // Sculpted 3D metallic-ceramic hexagonal ENTER ▸ trigger (1:1 velon-01-light-home-v3.png)
-                                            EvaChamferBox.all(
-                                              cut: 10,
-                                              gradient: const LinearGradient(
-                                                begin: Alignment.topCenter,
-                                                end: Alignment.bottomCenter,
-                                                colors: [Color(0xFFFFFEFA), Color(0xFFEEE9DE), Color(0xFFE1DACB)],
-                                              ),
-                                              borderGradient: const LinearGradient(
-                                                begin: Alignment.topLeft,
-                                                end: Alignment.bottomRight,
-                                                colors: [Color(0xFFFFFFFF), Color(0xFFBDB6A8)],
-                                              ),
-                                              borderWidth: 1.5,
-                                              topHighlight: Colors.white,
-                                              innerBevelColor: Colors.white.withValues(alpha: 0.85),
-                                              bottomLipColor: const Color(0xFF871009),
-                                              sheenColor: Colors.white.withValues(alpha: 0.34),
-                                              shadows: [
-                                                BoxShadow(
-                                                  color: Colors.black.withValues(alpha: 0.34),
-                                                  blurRadius: 12,
-                                                  offset: const Offset(0, 5),
-                                                ),
-                                              ],
-                                              padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 7.5),
-                                              child: const Row(
-                                                mainAxisSize: MainAxisSize.min,
+                                            // Actual 2K 3D sculpted hexagonal ceramic-metallic ENTER ▸ plate
+                                            SizedBox(
+                                              width: 112,
+                                              height: 37,
+                                              child: Stack(
+                                                fit: StackFit.expand,
                                                 children: [
-                                                  Text(
-                                                    'ENTER',
-                                                    style: TextStyle(
-                                                      fontFamily: 'EvaMatisse',
-                                                      fontSize: 13.5,
-                                                      fontWeight: FontWeight.w900,
-                                                      letterSpacing: 0.9,
-                                                      color: Color(0xFF42454D),
+                                                  Image.asset(
+                                                    'assets/eva/plates/light_btn_enter.png',
+                                                    fit: BoxFit.fill,
+                                                    filterQuality: FilterQuality.high,
+                                                    gaplessPlayback: true,
+                                                  ),
+                                                  const Center(
+                                                    child: Row(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      children: [
+                                                        Text(
+                                                          'ENTER',
+                                                          style: TextStyle(
+                                                            fontFamily: 'EvaMatisse',
+                                                            fontSize: 13.5,
+                                                            fontWeight: FontWeight.w900,
+                                                            letterSpacing: 0.8,
+                                                            color: Color(0xFF42454D),
+                                                          ),
+                                                        ),
+                                                        SizedBox(width: 4),
+                                                        Icon(Icons.play_arrow_rounded, size: 13.5, color: Color(0xFF42454D)),
+                                                      ],
                                                     ),
                                                   ),
-                                                  SizedBox(width: 5),
-                                                  Icon(Icons.play_arrow_rounded, size: 13.5, color: Color(0xFF42454D)),
                                                 ],
                                               ),
                                             ),
@@ -576,124 +567,92 @@ class _LightArchiveCell extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: EvaChamferBox(
-          tl: 14,
-          tr: 14,
-          br: 8,
-          bl: 8,
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFFFFEFA), Color(0xFFF5F1E7), Color(0xFFEAE4D7)],
-          ),
-          borderGradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFFFFFFF), Color(0xFFCBC4B5)],
-          ),
-          borderWidth: 1.4,
-          topHighlight: Colors.white,
-          innerBevelColor: Colors.white.withValues(alpha: 0.88),
-          bottomLipColor: const Color(0xFFD4CEC0),
-          sheenColor: Colors.white.withValues(alpha: 0.35),
-          shadows: [
-            BoxShadow(
-              color: const Color(0xFF1A1610).withValues(alpha: 0.14),
-              blurRadius: 16,
-              offset: const Offset(0, 7),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Actual 2K glazed porcelain 45° chamfered hardware plate (with exact shadow, 9 ticks & > chevron)
+            Image.asset(
+              'assets/eva/plates/light_btn_card.png',
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.high,
+              gaplessPlayback: true,
             ),
-            BoxShadow(
-              color: const Color(0xFF1A1610).withValues(alpha: 0.06),
-              blurRadius: 3,
-              offset: const Offset(0, 2),
-            ),
-          ],
-          padding: const EdgeInsets.fromLTRB(14, 10, 12, 9),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Row(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 14, 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(width: 5.5, height: 5.5, color: dotColor),
-                  const SizedBox(width: 6),
-                  Text(
-                    code,
-                    style: const TextStyle(
-                      fontFamily: 'JetBrainsMono',
-                      fontSize: 9.2,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                      color: Color(0xFF7A766E),
-                    ),
-                  ),
-                  const Spacer(),
-                  if (badge > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFCB190F),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        badge > 9 ? '9+' : '$badge',
+                  Row(
+                    children: [
+                      Container(width: 5.5, height: 5.5, color: dotColor),
+                      const SizedBox(width: 6),
+                      Text(
+                        code,
                         style: const TextStyle(
                           fontFamily: 'JetBrainsMono',
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          fontSize: 9.2,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                          color: Color(0xFF7A766E),
                         ),
                       ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 3),
-              Text(
-                number,
-                style: const TextStyle(
-                  fontFamily: 'EvaMatisse',
-                  fontSize: 40,
-                  fontWeight: FontWeight.w900,
-                  height: 0.96,
-                  letterSpacing: -0.9,
-                  color: Color(0xFF1C2026),
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontFamily: 'EvaMatisse',
-                  fontSize: 18.5,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFF1C2026),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11.4, color: Color(0xFF56544E)),
+                      const Spacer(),
+                      if (badge > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFCB190F),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            badge > 9 ? '9+' : '$badge',
+                            style: const TextStyle(
+                              fontFamily: 'JetBrainsMono',
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    number,
+                    style: const TextStyle(
+                      fontFamily: 'EvaMatisse',
+                      fontSize: 40,
+                      fontWeight: FontWeight.w900,
+                      height: 0.96,
+                      letterSpacing: -0.9,
+                      color: Color(0xFF1C2026),
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
-                  const EvaSharpChevron(color: Color(0xFF56544E), size: 13.5, strokeWidth: 1.9),
+                  const SizedBox(height: 3),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'EvaMatisse',
+                      fontSize: 18.5,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF1C2026),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11.4, color: Color(0xFF56544E)),
+                  ),
                 ],
               ),
-              const SizedBox(height: 6),
-              EvaMicroTickStrip(
-                color: const Color(0xFF1C2026).withValues(alpha: 0.44),
-                count: 9,
-                height: 4.2,
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
