@@ -49,6 +49,7 @@ class ReplyActionRow extends StatefulWidget {
     this.regenerating = false,
     this.onMore,
     this.trailing,
+    this.embedded = false,
   });
 
   /// What 「复制」 copies, worked out when it is tapped.
@@ -76,6 +77,9 @@ class ReplyActionRow extends StatefulWidget {
   /// ⋯: the message menu.
   final VoidCallback? onMore;
   final Widget? trailing;
+
+  /// True when embedded inside the bottom of the EVA assistant reply bubble.
+  final bool embedded;
 
   @override
   State<ReplyActionRow> createState() => _ReplyActionRowState();
@@ -107,19 +111,24 @@ class _ReplyActionRowState extends State<ReplyActionRow> {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final colors = theme.colorScheme;
-    final muted = evaUiBuild
+    final embedded = widget.embedded;
+    final muted = embedded
+        ? (dark ? const Color(0xFF9EA8BC) : const Color(0xFF555B68))
+        : evaUiBuild
         ? (dark ? const Color(0xFFE8ECF4) : const Color(0xFF161920))
         : DshColors.of(context).textTertiary;
     final fluid = AppMotion.fluid(context);
+    final btnSize = embedded ? 32.0 : _button;
+    final iconSz = embedded ? 17.5 : 20.0;
     // 36 的圆钮、20 的图标:图标四周各 8,和 Bleed 的 8 一起让第一个图标
     // 贴正文左缘、脚注的箭头贴正文右缘。
     final style = IconButton.styleFrom(
-      minimumSize: const Size.square(_button),
-      maximumSize: const Size.square(_button),
+      minimumSize: Size.square(btnSize),
+      maximumSize: Size.square(btnSize),
       padding: EdgeInsets.zero,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       foregroundColor: muted,
-      iconSize: 20,
+      iconSize: iconSz,
     );
     // 图标原地换(对勾、转圈):淡入并从 0.7 放大。
     Widget swap(Widget child) => AnimatedSwitcher(
@@ -223,29 +232,26 @@ class _ReplyActionRowState extends State<ReplyActionRow> {
         ],
       ],
     );
+    if (embedded) {
+      return Container(
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.only(top: 4),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: dark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : const Color(0xFF1A1C22).withValues(alpha: 0.08),
+              width: 0.65,
+            ),
+          ),
+        ),
+        child: Bleed(horizontal: 6, child: row),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 4),
-      child: Bleed(
-        horizontal: 8,
-        child: !evaUiBuild
-            ? row
-            : Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                decoration: BoxDecoration(
-                  color: dark
-                      ? const Color(0xFF0E131D).withValues(alpha: 0.72)
-                      : const Color(0xFFFDFBF6).withValues(alpha: 0.82),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: dark
-                        ? Colors.white.withValues(alpha: 0.10)
-                        : const Color(0xFF17191E).withValues(alpha: 0.09),
-                    width: 0.75,
-                  ),
-                ),
-                child: row,
-              ),
-      ),
+      child: Bleed(horizontal: 8, child: row),
     );
   }
 

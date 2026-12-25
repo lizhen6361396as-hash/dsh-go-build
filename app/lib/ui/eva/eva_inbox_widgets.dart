@@ -20,6 +20,8 @@ class EvaInboxEntry {
     required this.onLongPress,
     this.dshSessionId,
     this.coreLabel,
+    this.agentBackendId,
+    this.agentSessionId,
   });
 
   final String key;
@@ -35,6 +37,8 @@ class EvaInboxEntry {
   final VoidCallback onLongPress;
   final String? dshSessionId;
   final String? coreLabel;
+  final String? agentBackendId;
+  final String? agentSessionId;
 }
 
 /// Stark editorial `01 终端对话` header matching Phone 3 of `eva-true-nerv-design-system.jpg`.

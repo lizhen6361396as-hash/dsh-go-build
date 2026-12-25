@@ -11,10 +11,12 @@ import '../../runtime/runtime_state.dart' show localRuntimeProvider;
 import '../../state/agent_archive_state.dart';
 import '../../state/agent_backend_state.dart';
 import '../../state/agent_live_state.dart';
+import '../../state/agent_transcript_cache.dart';
 import '../../state/app_notes.dart' show withoutAppNotes;
 import '../../state/connection_state.dart';
 import '../../state/engine_control.dart';
 import '../../state/eva_ui_state.dart';
+import '../../state/hosts_state.dart';
 import '../../state/session_attention_state.dart';
 import '../../state/sessions_state.dart';
 import '../chat/agent_chat_screen.dart';
@@ -232,6 +234,19 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
       } else {
         try {
           await agentArchCtrl.deleteForever(e.key);
+          if (e.agentBackendId != null && e.agentSessionId != null) {
+            final host = ref.read(activeHostProvider);
+            await removeEvaAgentSession(
+              host: host,
+              backendId: e.agentBackendId!,
+              sessionId: e.agentSessionId!,
+            );
+            ref.read(agentTranscriptCacheProvider).drop(
+              '${host.kind.name}.${host.id}',
+              '${e.agentBackendId!}/${e.agentSessionId!}',
+            );
+            ref.read(evaAgentHistoryVersionProvider.notifier).bump();
+          }
           deleted++;
         } catch (_) {
           failed++;
@@ -414,7 +429,18 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
           pinned: !isArch && eva.pinnedSessionIds.contains(key),
           updatedMs: (a.lastActive ?? DateTime.now()).millisecondsSinceEpoch,
           coreLabel: a.backendId == 'acp:agy' ? 'Antigravity' : a.backendId,
-          onTap: () => _openExternalAgent(a.backendId),
+          agentBackendId: a.backendId,
+          agentSessionId: a.sessionId,
+          onTap: () => _openExternalAgent(
+            a.backendId,
+            resumeSummary: AgentSessionSummary(
+              id: a.sessionId,
+              title: title,
+              cwd: a.cwd,
+              updatedAt: a.lastActive,
+              model: a.model,
+            ),
+          ),
           onLongPress: () => unawaited(_showRowMenu(entry, isArchived: isArch)),
         );
         (isArch ? archivedEntries : activeEntries).add(entry);
@@ -444,6 +470,8 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
           pinned: !isArch && eva.pinnedSessionIds.contains(key),
           updatedMs: c.session.updatedAt?.millisecondsSinceEpoch ?? 0,
           coreLabel: c.backendLabel,
+          agentBackendId: c.backendId,
+          agentSessionId: c.session.id,
           onTap: () => _openExternalAgent(c.backendId, resumeSummary: c.session),
           onLongPress: () => unawaited(_showRowMenu(entry, isArchived: isArch)),
         );

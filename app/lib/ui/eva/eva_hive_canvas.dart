@@ -360,24 +360,28 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
   @override
   Widget build(BuildContext context) {
     final isSingle = widget.model.devices.length <= 1;
-    final baseHeight = isSingle ? 196.0 : 252.0;
+    final baseHeight = isSingle ? 176.0 : 252.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final latticeOrigin = Offset(width * 0.5, isSingle ? 92.0 : 122.0);
+        final latticeOrigin = Offset(width * 0.5, isSingle ? 88.0 : 122.0);
         final clusters = _computeLayout(Size(width, baseHeight), latticeOrigin);
         final allPlaced = [for (final c in clusters) ...c.hexNodes];
+        final showClusterLabels = clusters.length > 1;
         var maxBottom = baseHeight - 10;
         for (final c in clusters) {
-          maxBottom = math.max(maxBottom, c.labelPos.dy + 16);
+          if (showClusterLabels && c.deviceName != '本机') {
+            maxBottom = math.max(maxBottom, c.labelPos.dy + 16);
+          }
           for (final p in c.hexNodes) {
+            maxBottom = math.max(maxBottom, p.center.dy + p.radius + 16);
             if (p.cell.busy) {
               maxBottom = math.max(maxBottom, p.center.dy + p.radius + 36);
             }
           }
         }
-        final hexHeight = maxBottom.clamp(192.0, 290.0);
+        final hexHeight = maxBottom.clamp(172.0, 290.0);
 
         return SizedBox(
           height: hexHeight,
@@ -476,26 +480,28 @@ class _EvaHiveHexCanvasState extends State<EvaHiveHexCanvas>
                     ),
                   ),
 
-                // Clean device cluster labels directly under each cluster
-                for (final c in clusters)
-                  Positioned(
-                    left: (c.labelPos.dx - 60).clamp(4.0, math.max(4.0, width - 124)),
-                    top: c.labelPos.dy - 2,
-                    width: 120,
-                    child: IgnorePointer(
-                      child: Text(
-                        c.deviceName,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.2,
-                          fontWeight: FontWeight.w600,
-                          color: widget.pal.textPrimary.withValues(alpha: 0.86),
+                // Device cluster labels only in multi-device mesh mode (never show floating 「本机」)
+                if (showClusterLabels)
+                  for (final c in clusters)
+                    if (c.deviceName != '本机')
+                      Positioned(
+                        left: (c.labelPos.dx - 60).clamp(4.0, math.max(4.0, width - 124)),
+                        top: c.labelPos.dy - 2,
+                        width: 120,
+                        child: IgnorePointer(
+                          child: Text(
+                            c.deviceName,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.2,
+                              fontWeight: FontWeight.w600,
+                              color: widget.pal.textPrimary.withValues(alpha: 0.86),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
               ],
             ),
           ),

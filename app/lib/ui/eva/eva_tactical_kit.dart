@@ -739,16 +739,16 @@ class EvaSevenSegmentText extends StatelessWidget {
     for (int i = 0; i < text.length; i++) {
       final ch = text[i];
       if (ch == ':') {
-        x += t * 0.90 * 1.35 + (i < text.length - 1 ? gapCh * 0.8 : 0);
+        x += t * 0.90 * 1.35 + (i < text.length - 1 ? gapCh : 0);
       } else if (ch == '.') {
         x += t * 0.92 * 1.25 + (i < text.length - 1 ? gapCh * 0.5 : 0);
       } else if (ch == ' ') {
         x += h * 0.24;
       } else if (ch == '%') {
         x += h * 0.44;
-      } else if (ch == '1') {
-        x += t * 1.15 + (i < text.length - 1 ? gapCh : 0);
       } else {
+        // Uniform tabular digit cell width for every numeral (0-9, including '1')
+        // so consecutive '11' never crowd together and every digit shares identical spacing.
         x += dw + (i < text.length - 1 ? gapCh : 0);
       }
     }
@@ -857,7 +857,7 @@ class _EvaMasterSevenSegPainter extends CustomPainter {
         final cx = x + cw * 0.5;
         combined.addRect(Rect.fromCenter(center: Offset(cx, h * 0.30), width: dot, height: dot));
         combined.addRect(Rect.fromCenter(center: Offset(cx, h * 0.70), width: dot, height: dot));
-        x += cw + gapCh * 0.8;
+        x += cw + gapCh;
       } else if (ch == '.') {
         final dot = t * 0.92;
         final cw = dot * 1.25;
@@ -891,8 +891,9 @@ class _EvaMasterSevenSegPainter extends CustomPainter {
         tp.paint(canvas, Offset(x + 2, h - tp.height + 1));
         x += h * 0.44;
       } else if (ch == '1') {
-        final bw = t * 1.15;
-        final rx = x + bw;
+        // Centered inside the uniform tabular digit cell `dw` so '11', '08:11', '91%'
+        // share identical center-to-center pitch and symmetric spacing without crowding.
+        final rx = x + (dw + t) * 0.5;
         combined.addPath(
           _poly([
             Offset(rx - t, oc),
@@ -915,7 +916,7 @@ class _EvaMasterSevenSegPainter extends CustomPainter {
           ]),
           Offset.zero,
         );
-        x += bw + gapCh;
+        x += dw + gapCh;
       } else {
         final mk = _masks[ch] ?? 0;
         final ox = x;

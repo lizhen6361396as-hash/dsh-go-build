@@ -101,20 +101,23 @@ List<String> _tail(List<AgentEvent> events, {required int maxEvents, required in
 }
 
 class AgentTranscriptCache {
-  AgentTranscriptCache({Future<Directory> Function()? root}) : _root = root ?? getApplicationCacheDirectory;
+  AgentTranscriptCache({Future<Directory> Function()? root})
+      : _root = root ?? getApplicationSupportDirectory,
+        _legacyRoot = root == null ? getApplicationCacheDirectory : null;
 
   /// Conversations held in memory, and the events they may hold together.
-  static const memoryLimit = 8;
+  static const memoryLimit = 12;
   static const memoryEvents = 40000;
 
   /// Files kept, and what one holds.
-  static const fileLimit = 20;
+  static const fileLimit = 60;
   static const fileEvents = 1500;
   static const fileBytes = 1536 * 1024;
 
   static const _writeDelay = Duration(milliseconds: 600);
 
   final Future<Directory> Function() _root;
+  final Future<Directory> Function()? _legacyRoot;
 
   /// Least recently used first.
   final _memory = <String, List<AgentEvent>>{};
@@ -122,6 +125,7 @@ class AgentTranscriptCache {
   Timer? _timer;
   Future<void> _writing = Future.value();
   Future<Directory?>? _dir;
+  Future<Directory?>? _legacyDir;
 
   static String _id(String host, String key) => '$host\n$key';
 
@@ -142,9 +146,16 @@ class AgentTranscriptCache {
     final id = _id(host, key);
     try {
       final dir = await _folder();
-      if (dir == null) return null;
-      final file = File('${dir.path}/${_file(id)}');
-      if (!file.existsSync()) return null;
+      File? file = dir == null ? null : File('${dir.path}/${_file(id)}');
+      if (file == null || !file.existsSync()) {
+        final legacy = await _legacyFolder();
+        final legacyFile = legacy == null ? null : File('${legacy.path}/${_file(id)}');
+        if (legacyFile != null && legacyFile.existsSync()) {
+          file = legacyFile;
+        } else {
+          return null;
+        }
+      }
       final lines = const LineSplitter().convert(await file.readAsString());
       // The first line names the conversation: a hash is not an identity.
       if (lines.isEmpty || (jsonDecode(lines.first) as Map)['id'] != id) return null;
@@ -175,6 +186,9 @@ class AgentTranscriptCache {
         final dir = await _folder();
         final file = dir == null ? null : File('${dir.path}/${_file(id)}');
         if (file != null && file.existsSync()) await file.delete();
+        final legacy = await _legacyFolder();
+        final legacyFile = legacy == null ? null : File('${legacy.path}/${_file(id)}');
+        if (legacyFile != null && legacyFile.existsSync()) await legacyFile.delete();
       } catch (_) {}
     });
   }
@@ -225,10 +239,23 @@ class AgentTranscriptCache {
       await dir.create(recursive: true);
       return dir;
     } catch (_) {
-      // No cache folder here (a test, a platform without one): memory only.
+      // No storage folder here (a test, a platform without one): memory only.
       return null;
     }
   }();
+
+  Future<Directory?> _legacyFolder() {
+    final legacy = _legacyRoot;
+    if (legacy == null) return Future.value(null);
+    return _legacyDir ??= () async {
+      try {
+        final dir = Directory('${(await legacy()).path}/agent-transcripts');
+        return dir.existsSync() ? dir : null;
+      } catch (_) {
+        return null;
+      }
+    }();
+  }
 
   Future<void> _prune(Directory dir) async {
     final files = [

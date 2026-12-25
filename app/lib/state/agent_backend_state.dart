@@ -8,12 +8,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../eva/eva_cached_agent_sessions.dart';
 import '../l10n/l10n.dart';
 import '../share_code/image_shrink.dart';
 import 'agent_known_state.dart';
 import 'antigravity_policy_state.dart';
 import 'agent_settings_state.dart';
 import 'agent_transcript_cache.dart';
+import 'app_notes.dart' show withoutAppNotes;
 import 'attachments.dart' show DraftAttachment, withUploadedFiles;
 import 'chat_state.dart' show PendingPrompt, SendMode;
 import 'connection_state.dart';
@@ -497,13 +499,67 @@ class AgentChatController extends Notifier<AgentChatView> {
   AgentConversation _conversationOf(AgentLiveSession session) {
     final known = _recalled[_keyPref(_host, _backend)];
     final same = known != null && known.sessionId == session.sessionId;
-    final title = _transcript.title;
+    final title = _resolvedHistoryTitle(fallbackTitle: session.title ?? (same ? known.title : ''));
     return (
       sessionId: session.sessionId,
       // The folder it was opened from: where the agent keeps it.
       cwd: same && known.cwd.isNotEmpty ? known.cwd : session.cwd,
-      title: title != null && title.isNotEmpty ? title : session.title ?? (same ? known.title : ''),
+      title: title,
     );
+  }
+
+  /// Resolves a clean human-readable title for local EVA session history so
+  /// Antigravity / external-agent chats never appear blank or disappear when
+  /// the agent itself omits a `session.title` event.
+  String _resolvedHistoryTitle({String? fallbackTitle}) {
+    String clean(String? raw) {
+      if (raw == null || raw.isEmpty) return '';
+      return withoutAppNotes(raw).replaceAll(RegExp(r'\s+'), ' ').trim();
+    }
+
+    final fromTranscript = clean(_transcript.title);
+    if (fromTranscript.isNotEmpty) return fromTranscript;
+    final fromFallback = clean(fallbackTitle);
+    if (fromFallback.isNotEmpty) return fromFallback;
+    for (final item in _transcript.items) {
+      if (item is UserChatItem) {
+        final userText = clean(item.text);
+        if (userText.isNotEmpty) {
+          return userText.length > 48 ? '${userText.substring(0, 48)}…' : userText;
+        }
+      }
+    }
+    return '';
+  }
+
+  /// Passively records the current external-agent conversation into local
+  /// [SharedPreferences] history so app restarts or tapping `+` (`newChat`)
+  /// NEVER cause Antigravity conversations to vanish from the inbox.
+  void _recordHistory({AgentLiveSession? liveSession, AgentConversation? savedSession}) {
+    if (_backend.isEmpty) return;
+    final session = liveSession ?? state.session;
+    final saved = savedSession ?? state.saved;
+    final sessionId = session?.sessionId ?? saved?.sessionId;
+    if (sessionId == null || sessionId.isEmpty) return;
+    final title = _resolvedHistoryTitle(fallbackTitle: session?.title ?? saved?.title);
+    if (_events.isEmpty && _transcript.items.isEmpty && title.isEmpty) return;
+    final cwd = _transcript.cwd ?? session?.cwd ?? saved?.cwd ?? '';
+    final model = _transcript.model ?? state.capabilities.model ?? session?.model;
+    final host = _host;
+    final backend = _backend;
+    final summary = AgentSessionSummary(
+      id: sessionId,
+      title: title,
+      cwd: cwd,
+      updatedAt: DateTime.now(),
+      model: model,
+    );
+    unawaited(() async {
+      await recordEvaAgentSession(host: host, backendId: backend, session: summary);
+      if (ref.mounted) {
+        ref.read(evaAgentHistoryVersionProvider.notifier).bump();
+      }
+    }());
   }
 
   /// [saved]'s session where it runs on the Host; null where it does not (the
@@ -662,6 +718,7 @@ class AgentChatController extends Notifier<AgentChatView> {
   void _park() {
     if (!ref.mounted) return;
     _save();
+    _recordHistory();
     unawaited(_cache.flush());
     final session = state.session;
     final channel = _channel;
@@ -696,6 +753,7 @@ class AgentChatController extends Notifier<AgentChatView> {
     _autoApproveAgya();
     unawaited(_remember(_conversationOf(session)));
     _save();
+    _recordHistory(liveSession: session);
     // The agent's settings page offers what its sessions offer.
     unawaited(ref.read(agentChatDefaultsProvider(_backend).notifier).learn(attachment.capabilities));
   }
@@ -718,6 +776,7 @@ class AgentChatController extends Notifier<AgentChatView> {
     _settledAt = _events.length;
     _unsaved = false;
     _cache.write(_hostKey, key, _events);
+    _recordHistory();
   }
 
   /// A conversation shown without its session does not run.
@@ -735,8 +794,11 @@ class AgentChatController extends Notifier<AgentChatView> {
     _transcript.status = 'disposed';
     _touched = true;
     _turn = null;
-    state = _view(session: null, saved: _conversationOf(session));
+    final conv = _conversationOf(session);
+    state = _view(session: null, saved: conv);
     _save();
+    _recordHistory(savedSession: conv);
+    unawaited(_cache.flush());
   }
 
   /// A session for the conversation on screen, to send into: its own, woken
@@ -888,7 +950,10 @@ class AgentChatController extends Notifier<AgentChatView> {
         if (!_transcript.running) {
           // A turn ended, or a fact arrived between turns (the title): kept.
           _save();
-          unawaited(_remember(_conversationOf(state.session!)));
+          final conv = _conversationOf(state.session!);
+          unawaited(_remember(conv));
+          _recordHistory(liveSession: state.session, savedSession: conv);
+          unawaited(_cache.flush());
           if (_idle != null && !_idle!.isCompleted) _idle!.complete();
         } else if (_events.length - _settledAt > 4096) {
           _events = settleAgentEvents(_events);
@@ -1409,6 +1474,8 @@ class AgentChatController extends Notifier<AgentChatView> {
     final key = state.session?.key;
     _generation++;
     _save();
+    _recordHistory();
+    unawaited(_cache.flush());
     _conversation++;
     _blank();
     state = _fresh(connected: state.connected);
@@ -1421,20 +1488,40 @@ class AgentChatController extends Notifier<AgentChatView> {
   /// not, it stays asleep, and its agent is only started here when the phone
   /// kept nothing of it (its history has to come from somewhere).
   Future<void> resume(AgentSessionSummary summary) async {
+    final saved = (sessionId: summary.id, cwd: summary.cwd, title: summary.title);
     final channel = _channel;
-    if (channel == null) return;
+    if (channel == null) {
+      // Engine/connection still warming up: remember this target so build()
+      // restores it immediately from disk cache as soon as the channel opens.
+      final targetBackend = _backend.isNotEmpty ? _backend : (ref.read(agentBackendChoiceProvider) ?? '');
+      if (targetBackend.isNotEmpty) {
+        final name = _keyPref(_host, targetBackend);
+        _recalled[name] = saved;
+        unawaited(() async {
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString(
+              name,
+              jsonEncode({'sessionId': saved.sessionId, 'cwd': saved.cwd, 'title': saved.title}),
+            );
+          } catch (_) {}
+        }());
+      }
+      return;
+    }
     final here = summary.id == state.sessionId;
     // Already here (attached, or asleep with something to read), or on its way.
     if (here && (state.session != null || state.opening || _events.isNotEmpty)) return;
     final previous = state.session?.key;
     final generation = ++_generation;
-    final saved = (sessionId: summary.id, cwd: summary.cwd, title: summary.title);
     if (here) {
       // Its last open failed: again, in place.
       _pending = null;
       state = _view(saved: saved, opening: true, loading: true);
     } else {
       _save();
+      _recordHistory();
+      unawaited(_cache.flush());
       _conversation++;
       state = _shown(saved, connected: state.connected);
     }

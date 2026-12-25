@@ -226,6 +226,31 @@ class _AssistantMessageState extends State<AssistantMessage> {
     }
 
     final actions = widget.showActions && !streaming && text.isNotEmpty;
+    final embedActions = evaUiBuild && DshThemeStyle.of(context).pack == null && text.isNotEmpty;
+    final actionsReveal = ExpandReveal(
+      open: actions,
+      duration: AppMotion.standard,
+      curve: AppMotion.std,
+      child: actions
+          ? Consumer(
+              builder: (context, ref, _) => ReplyActionRow(
+                // Copy / share carry a one-line summary of each visual
+                // reply, never its raw JSON.
+                text: () => dshUiPlainText(text),
+                onBranch: widget.onBranch,
+                branching: widget.branching,
+                onShare: () => shareReply(context, widget.item),
+                onReadAloud: isDesktop ? null : () => readAloudReply(context, widget.item.key, dshUiPlainText(text)),
+                reading: ref.watch(readAloudProvider.select((s) => s.phaseOf(widget.item.key))),
+                onRegenerate: widget.onRegenerate,
+                regenerating: widget.regenerating,
+                onMore: () => _menu(text),
+                trailing: widget.footnote,
+                embedded: embedActions,
+              ),
+            )
+          : const SizedBox.shrink(),
+    );
     final reply = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -246,34 +271,14 @@ class _AssistantMessageState extends State<AssistantMessage> {
               live: streaming,
               child: _textAfterThinking ? _FirstTextIn(child: _markdown(text, streaming)) : _markdown(text, streaming),
             ),
+            footer: embedActions ? actionsReveal : null,
+            hasFooter: embedActions && actions,
           ),
         if (item.interrupted) const _InterruptedMark(),
         ?widget.stamp,
         // 一轮结束时和输入条上的胶囊同一节奏展开:胶囊收回多少,这里长出
         // 多少,回答不会先被顶上去再落回来。打开对话时已结束的轮直接展开。
-        ExpandReveal(
-          open: actions,
-          duration: AppMotion.standard,
-          curve: AppMotion.std,
-          child: actions
-              ? Consumer(
-                  builder: (context, ref, _) => ReplyActionRow(
-                    // Copy / share carry a one-line summary of each visual
-                    // reply, never its raw JSON.
-                    text: () => dshUiPlainText(text),
-                    onBranch: widget.onBranch,
-                    branching: widget.branching,
-                    onShare: () => shareReply(context, widget.item),
-                    onReadAloud: isDesktop ? null : () => readAloudReply(context, widget.item.key, dshUiPlainText(text)),
-                    reading: ref.watch(readAloudProvider.select((s) => s.phaseOf(widget.item.key))),
-                    onRegenerate: widget.onRegenerate,
-                    regenerating: widget.regenerating,
-                    onMore: () => _menu(text),
-                    trailing: widget.footnote,
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
+        if (!embedActions) actionsReveal,
       ],
     );
     // 一条回复是读屏里的一个分组,里面的段落、标题照常逐个读。
@@ -288,7 +293,7 @@ class _AssistantMessageState extends State<AssistantMessage> {
     return _waited ? _HandOff(waiting: false, child: message) : message;
   }
 
-  Widget _wrapAssistantBody(BuildContext context, Widget child) {
+  Widget _wrapAssistantBody(BuildContext context, Widget child, {Widget? footer, bool hasFooter = false}) {
     final themeStyle = DshThemeStyle.of(context);
     if (themeStyle.pack == null && evaUiBuild) {
       final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -346,7 +351,7 @@ class _AssistantMessageState extends State<AssistantMessage> {
                       color: resolved.accentPrimary.withValues(alpha: isDark ? 0.65 : 0.55),
                     ),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      padding: EdgeInsets.fromLTRB(14, 12, 14, hasFooter ? 6 : 12),
                       decoration: BoxDecoration(
                         color: fill,
                         borderRadius: BorderRadius.circular(12),
@@ -357,7 +362,13 @@ class _AssistantMessageState extends State<AssistantMessage> {
                           width: 0.85,
                         ),
                       ),
-                      child: child,
+                      child: footer == null
+                          ? child
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [child, footer],
+                            ),
                     ),
                   ),
                 ),
