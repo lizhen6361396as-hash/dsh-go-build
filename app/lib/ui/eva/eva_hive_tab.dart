@@ -12,7 +12,7 @@ import '../../state/agent_live_state.dart';
 import '../../state/eva_ui_state.dart';
 import '../../state/hive_state.dart';
 import '../common/brief_notice.dart';
-import '../hive/hive_bits.dart' show roomStatus;
+import '../hive/hive_bits.dart' show roomStatus, hiveEventText, hiveAgo;
 import '../hive/hive_front.dart';
 import '../hive/new_room_sheet.dart';
 import '../hive/room_page.dart';

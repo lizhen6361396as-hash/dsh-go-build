@@ -858,8 +858,11 @@ List<_Pick> _modelChoices(HiveSource device) {
       for (final pick in _agentVariants(device, base.agent))
         if (hiveAgentIsModelSeat(pick.agent.id)) pick,
     ];
-    if (models.isNotEmpty) result.addAll(models);
-    else result.add(base);
+    if (models.isNotEmpty) {
+      result.addAll(models);
+    } else {
+      result.add(base);
+    }
   }
   return result;
 }
