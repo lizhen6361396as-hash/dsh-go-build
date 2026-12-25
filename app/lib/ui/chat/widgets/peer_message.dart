@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../../state/hive_state.dart';
 import '../../common/expand_reveal.dart';
 import '../../common/text_shimmer.dart';
@@ -342,7 +343,9 @@ class _PeerBubbleState extends State<_PeerBubble> {
       l10n: l10n,
     );
     final quiet = entry.kind == PeerEntryKind.noAnswer || entry.emptyReply;
-    final muted = theme.textTheme.labelMedium?.copyWith(color: colors.textTertiary);
+    final dark = theme.brightness == Brightness.dark;
+    final mutedColor = evaUiBuild ? (dark ? const Color(0xFFE0E7F4) : const Color(0xFF1A1E26)) : colors.textTertiary;
+    final muted = theme.textTheme.labelMedium?.copyWith(color: mutedColor);
     final role = _roleLabel(l10n, roomTitle);
 
     return Semantics(
@@ -569,6 +572,9 @@ class _RoomContextStripState extends State<_RoomContextStrip> {
     final theme = Theme.of(context);
     final colors = DshColors.of(context);
     final tint = HiveTint.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final evaInk = dark ? const Color(0xFFE0E7F4) : const Color(0xFF1A1E26);
+    final mutedColor = evaUiBuild ? evaInk : colors.textTertiary;
     final summary = _summary(l10n);
     if (summary.isEmpty) return const SizedBox.shrink();
     final active = [
@@ -597,7 +603,10 @@ class _RoomContextStripState extends State<_RoomContextStrip> {
                       summary,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: mutedColor,
+                        fontWeight: evaUiBuild ? FontWeight.w600 : null,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -613,12 +622,21 @@ class _RoomContextStripState extends State<_RoomContextStrip> {
             padding: const EdgeInsets.only(left: 5, top: 4, bottom: 2),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                border: Border(
-                  left: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7), width: 1.5),
-                ),
+                color: evaUiBuild
+                    ? (dark ? const Color(0xCC111622) : const Color(0xC8FFFFFF))
+                    : null,
+                borderRadius: evaUiBuild ? const BorderRadius.all(Radius.circular(AppShape.md)) : null,
+                border: evaUiBuild
+                    ? Border.all(
+                        color: dark ? Colors.white.withValues(alpha: 0.14) : const Color(0xFF17191E).withValues(alpha: 0.12),
+                        width: 0.7,
+                      )
+                    : Border(
+                        left: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7), width: 1.5),
+                      ),
               ),
               child: Padding(
-                padding: const EdgeInsets.only(left: 10),
+                padding: evaUiBuild ? const EdgeInsets.fromLTRB(10, 8, 10, 4) : const EdgeInsets.only(left: 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -627,7 +645,7 @@ class _RoomContextStripState extends State<_RoomContextStrip> {
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Text(
                           l10n.hiveMsgSessionReset,
-                          style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+                          style: theme.textTheme.bodySmall?.copyWith(color: mutedColor),
                         ),
                       ),
                     for (final (si, snap) in active.indexed) ...[
@@ -640,7 +658,7 @@ class _RoomContextStripState extends State<_RoomContextStrip> {
                                 ? _resolvedRoomTitle(snap.roomId, widget.hive, widget.snapshots)
                                 : l10n.hiveTitle,
                             style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.textTertiary,
+                              color: mutedColor,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -660,11 +678,14 @@ class _RoomContextStripState extends State<_RoomContextStrip> {
   }
 
   Widget _taskRow(PeerRoomTask task, String roomId, L10n l10n, ThemeData theme, DshColors colors, HiveTint tint) {
+    final dark = theme.brightness == Brightness.dark;
+    final evaTitleInk = dark ? const Color(0xFFF0F4FA) : const Color(0xFF141820);
+    final evaMetaInk = dark ? const Color(0xFFD0D7E4) : const Color(0xFF333B48);
     final (icon, color) = switch (task.state) {
       PeerTaskState.done => (AppIcons.done, tint.honey),
       PeerTaskState.yours || PeerTaskState.doing => (AppIcons.inProgress, tint.honey),
       PeerTaskState.need => (AppIcons.question, theme.colorScheme.primary),
-      PeerTaskState.open => (AppIcons.pending, colors.textTertiary),
+      PeerTaskState.open => (AppIcons.pending, evaUiBuild ? evaMetaInk : colors.textTertiary),
     };
     final owner = task.owner == null ? null : _memberName(task.owner!, roomId, l10n);
     final meta = switch (task.state) {
@@ -695,16 +716,18 @@ class _RoomContextStripState extends State<_RoomContextStrip> {
               TextSpan(
                 text: task.title,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: task.state == PeerTaskState.yours
-                      ? theme.colorScheme.onSurface
-                      : theme.colorScheme.onSurfaceVariant,
+                  color: evaUiBuild
+                      ? evaTitleInk
+                      : (task.state == PeerTaskState.yours
+                            ? theme.colorScheme.onSurface
+                            : theme.colorScheme.onSurfaceVariant),
                   fontWeight: task.state == PeerTaskState.yours ? FontWeight.w500 : null,
                 ),
                 children: [
                   if (meta.isNotEmpty)
                     TextSpan(
                       text: ' · $meta',
-                      style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+                      style: theme.textTheme.bodySmall?.copyWith(color: evaUiBuild ? evaMetaInk : colors.textTertiary),
                     ),
                 ],
               ),
@@ -718,12 +741,15 @@ class _RoomContextStripState extends State<_RoomContextStrip> {
   }
 
   Widget _newsRow(PeerRoomNewsItem item, String roomId, L10n l10n, ThemeData theme, DshColors colors) {
+    final dark = theme.brightness == Brightness.dark;
+    final evaTitleInk = dark ? const Color(0xFFF0F4FA) : const Color(0xFF141820);
+    final evaMetaInk = dark ? const Color(0xFFD0D7E4) : const Color(0xFF333B48);
     if (item.omittedCount > 0) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 3),
         child: Text(
           l10n.roomChronicleMore(item.omittedCount),
-          style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+          style: theme.textTheme.bodySmall?.copyWith(color: evaUiBuild ? evaMetaInk : colors.textTertiary),
         ),
       );
     }
@@ -738,13 +764,13 @@ class _RoomContextStripState extends State<_RoomContextStrip> {
               TextSpan(
                 text: l10n.localeName.startsWith('zh') ? '$speaker：' : '$speaker: ',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: evaUiBuild ? evaTitleInk : theme.colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             TextSpan(
               text: '${item.text}$fileSuffix',
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+              style: theme.textTheme.bodySmall?.copyWith(color: evaUiBuild ? evaMetaInk : colors.textTertiary),
             ),
           ],
         ),
