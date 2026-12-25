@@ -21,10 +21,10 @@ class ThemeRevealHost extends StatefulWidget {
   static bool presentIn(BuildContext context) =>
       context.findAncestorStateOfType<_ThemeRevealHostState>() != null;
 
-  /// 跑 [change](改主题的操作,要等它改完);灵动档且深浅真的变了时带揭开动画。
+  /// 跑 [change](改主题的操作,要等它改完);只要未开启减少动画且深浅真的变了时带粒子揭开动画。
   static Future<void> run(BuildContext context, Future<void> Function() change) async {
     final host = context.findAncestorStateOfType<_ThemeRevealHostState>();
-    if (host == null || !AppMotion.fluid(context)) {
+    if (host == null || AppMotion.reduced(context)) {
       await change();
       return;
     }
@@ -229,14 +229,19 @@ class _DissolveParticlesPainter extends CustomPainter {
 
     // 同一个起点、同一次切换内每帧的粒子都要一致：按起点定种子，不按时间。
     final rnd = math.Random(origin.dx.round() * 31 + origin.dy.round() * 17 + 7);
-    final spark = fromDark ? const Color(0xFF9FD8FF) : const Color(0xFF5C8FE6);
-    final hot = fromDark ? const Color(0xFFEDF7FF) : const Color(0xFF16294E);
+    final spark = fromDark ? const Color(0xFF9FD8FF) : const Color(0xFFE03A2E);
+    final hot = fromDark ? const Color(0xFFFFFFFF) : const Color(0xFFFFB32B);
     final front = reach * p;
     final ring = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..color = spark.withValues(alpha: ((1 - p) * 0.36).clamp(0.0, 1.0).toDouble());
+      ..strokeWidth = 2.2
+      ..color = spark.withValues(alpha: ((1 - p) * 0.62).clamp(0.0, 1.0).toDouble());
     canvas.drawCircle(origin, front, ring);
+    final glowRing = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7.0
+      ..color = spark.withValues(alpha: ((1 - p) * 0.18).clamp(0.0, 1.0).toDouble());
+    canvas.drawCircle(origin, front, glowRing);
     final trail = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -245,26 +250,26 @@ class _DissolveParticlesPainter extends CustomPainter {
       final pos = Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height);
       final delta = pos - origin;
       final dist = delta.distance;
-      final sweep = (dist / reach) * 0.88 + rnd.nextDouble() * 0.10;
-      final life = ((p - sweep) / 0.26).clamp(0.0, 1.0);
+      final sweep = (dist / reach) * 0.86 + rnd.nextDouble() * 0.10;
+      final life = ((p - sweep) / 0.28).clamp(0.0, 1.0);
       // 每个粒子都取随机数，别因为 skip 让后面的随机序列错位。
-      final speed = 22 + rnd.nextDouble() * 78;
-      final curl = (rnd.nextDouble() - 0.5) * 40;
-      final radius = 0.8 + rnd.nextDouble() * 2.1;
+      final speed = 28 + rnd.nextDouble() * 92;
+      final curl = (rnd.nextDouble() - 0.5) * 46;
+      final radius = 1.2 + rnd.nextDouble() * 2.5;
       final glow = rnd.nextDouble();
       if (life <= 0 || life >= 1) continue;
       final dir = dist < 0.5 ? const Offset(1, 0) : delta / dist;
       final tangent = Offset(-dir.dy, dir.dx);
       final ease = 1 - math.pow(1 - life, 2).toDouble();
       final at = pos + dir * (speed * ease) + tangent * (curl * ease);
-      final alpha = (1 - life) * (1 - life) * (0.35 + glow * 0.55);
-      final color = (glow < 0.3 ? hot : spark).withValues(alpha: alpha.clamp(0.0, 1.0).toDouble());
-      canvas.drawCircle(at, radius * (1 - life * 0.62), Paint()..color = color);
-      if (i % 9 == 0) {
+      final alpha = (1 - life) * (1 - life) * (0.50 + glow * 0.50);
+      final color = (glow < 0.35 ? hot : spark).withValues(alpha: alpha.clamp(0.0, 1.0).toDouble());
+      canvas.drawCircle(at, radius * (1 - life * 0.55), Paint()..color = color);
+      if (i % 7 == 0) {
         trail
-          ..strokeWidth = radius * 1.1
-          ..color = color.withValues(alpha: (alpha * 0.5).clamp(0.0, 1.0).toDouble());
-        canvas.drawLine(at, at - dir * (6 + ease * 26), trail);
+          ..strokeWidth = radius * 1.25
+          ..color = color.withValues(alpha: (alpha * 0.62).clamp(0.0, 1.0).toDouble());
+        canvas.drawLine(at, at - dir * (8 + ease * 30), trail);
       }
     }
   }

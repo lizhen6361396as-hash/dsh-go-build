@@ -304,7 +304,7 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
       // Never AnimationStyle.noAnimation: MaterialApp then swaps AnimatedTheme for Theme, and
       // everything under builder (the launch screen mid-motion too) is built anew.
       themeAnimationStyle: evaUiBuild
-          ? (_settled
+          ? (_settled && !reduced && !reducedChanged && !ThemeRevealHost.active
                 ? const AnimationStyle(duration: Duration(milliseconds: 400), curve: AppMotion.glide)
                 : const AnimationStyle(duration: Duration.zero))
           : (_settled && !reduced && !reducedChanged && !ThemeRevealHost.active
