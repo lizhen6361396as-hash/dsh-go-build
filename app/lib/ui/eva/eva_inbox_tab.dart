@@ -16,6 +16,7 @@ import '../../state/app_notes.dart' show withoutAppNotes;
 import '../../state/connection_state.dart';
 import '../../state/engine_control.dart';
 import '../../state/eva_ui_state.dart';
+import '../../state/hive_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/session_attention_state.dart';
 import '../../state/sessions_state.dart';
@@ -354,6 +355,41 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
     final liveAgents = TickerMode.valuesOf(context).enabled
         ? ref.watch(agentLiveProvider).value ?? const <AgentLiveSession>[]
         : const <AgentLiveSession>[];
+    final hiveModel = ref.watch(hiveProvider);
+
+    // Collect every session belonging to a Hive room so Command Center traffic never floods 1v1 chats.
+    final hiveRoomSessionIds = <String>{};
+    void recordHiveSessionKey(String? key) {
+      if (key == null || key.isEmpty) return;
+      hiveRoomSessionIds.add(key);
+      final slash = key.indexOf('/');
+      if (slash >= 0 && slash + 1 < key.length) {
+        hiveRoomSessionIds.add(key.substring(slash + 1));
+      }
+    }
+
+    for (final device in hiveModel.devices) {
+      for (final s in device.view.sessions) {
+        if (s.room != null && s.room!.isNotEmpty) {
+          recordHiveSessionKey(s.key);
+        }
+      }
+    }
+    for (final cell in [...hiveModel.cells.values, ...hiveModel.away.values]) {
+      if (cell.room != null && cell.room!.isNotEmpty) {
+        recordHiveSessionKey(cell.session);
+      }
+    }
+
+    bool isHiveRoomConversation(String sessionId, String? rawTitle) {
+      if (hiveRoomSessionIds.contains(sessionId)) return true;
+      final t = rawTitle == null ? '' : withoutAppNotes(rawTitle).trim();
+      if (t.isEmpty) return false;
+      return t.startsWith('The person says to everybody in room/') ||
+          t.startsWith('Every task in room/') ||
+          RegExp(r'^room/[a-z0-9_-]+\s+has work nobody is doing', caseSensitive: false).hasMatch(t) ||
+          RegExp(r'^a\d+\s+from\s+.+another agent working for the same person', caseSensitive: false).hasMatch(t);
+    }
 
     // Unified 1v1 Single-Chat entries ONLY (STRICTLY ZERO Hive rooms!)
     final filterId = widget.agentFilterId;
@@ -394,9 +430,11 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
     // 1) Built-in DSH / DeepSeek 1v1 sessions (active + archived)
     if (filterId == null || filterId == 'dsh') {
       for (final s in sessions.where((s) => s.parentSessionId == null)) {
+        if (isHiveRoomConversation(s.sessionId, s.title)) continue;
         activeEntries.add(buildDshEntry(s, archived: false));
       }
       for (final s in archivedDshSessions.where((s) => s.parentSessionId == null)) {
+        if (isHiveRoomConversation(s.sessionId, s.title)) continue;
         archivedEntries.add(buildDshEntry(s, archived: true));
       }
     }
@@ -405,6 +443,7 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
     if (filterId == null || filterId != 'dsh') {
       for (final a in liveAgents) {
         if (filterId != null && a.backendId != filterId) continue;
+        if (isHiveRoomConversation(a.sessionId, a.title)) continue;
         liveAgentSessionKeys.add('${a.backendId}:${a.sessionId}');
         final key = 'agent:${a.backendId}:${a.sessionId}';
         if (agentArchive.deleted.contains(key)) continue;
@@ -451,6 +490,7 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
       for (final c in cachedAgents) {
         if (filterId != null && c.backendId != filterId) continue;
         if (liveAgentSessionKeys.contains('${c.backendId}:${c.session.id}')) continue;
+        if (isHiveRoomConversation(c.session.id, c.session.title)) continue;
         final key = 'agent:${c.backendId}:${c.session.id}';
         if (agentArchive.deleted.contains(key)) continue;
         final isArch = agentArchive.archived.contains(key);

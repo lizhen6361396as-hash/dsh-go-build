@@ -232,6 +232,10 @@ class HiveSaidFiles extends ConsumerWidget {
   /// The Host the room is watched on; null out of reach.
   final HiveWatch? watch;
 
+  /// Tall phone screenshots keep their full height instead of being cropped to a thumbnail.
+  double _thumbHeight(RoomFile file) =>
+      132 * ((file.height ?? 1) / (file.width ?? 1)).clamp(0.5, 2.6);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n, theme = Theme.of(context);
@@ -267,8 +271,8 @@ class HiveSaidFiles extends ConsumerWidget {
                   child: Image.memory(
                     value,
                     width: 132,
-                    height: 132 * ((file.height ?? 1) / (file.width ?? 1)).clamp(0.5, 1.4),
-                    fit: BoxFit.cover,
+                    height: _thumbHeight(file),
+                    fit: BoxFit.contain,
                     gaplessPlayback: true,
                   ),
                 ),
@@ -276,7 +280,7 @@ class HiveSaidFiles extends ConsumerWidget {
               AsyncError() => _Tile(name: file.name, size: file.size, height: 46),
               _ => SizedBox(
                 width: 132,
-                height: 132 * ((file.height ?? 1) / (file.width ?? 1)).clamp(0.5, 1.4),
+                height: _thumbHeight(file),
                 child: DecoratedBox(
                   decoration: ShapeDecoration(
                     shape: const RoundedSuperellipseBorder(borderRadius: AppShape.radiusSm),

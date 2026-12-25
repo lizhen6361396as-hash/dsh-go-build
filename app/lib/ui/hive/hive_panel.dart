@@ -49,13 +49,16 @@ Future<void> openHiveSession(
     }
   }
 
-  final session = cell.session, host = model.devices[cell.device];
+  final session = cell.session;
+  if (cell.device < 0 || cell.device >= model.devices.length) return;
+  final host = model.devices[cell.device];
   if (!host.direct) return;
   if (ref.read(activeHostProvider) != host.host) ref.read(activeHostProvider.notifier).select(host.host);
   final choice = ref.read(agentBackendChoiceProvider.notifier);
-  final dsh = cell.agent == 'dsh';
+  final baseAgent = hiveAgentBaseId(cell.agent);
+  final dsh = baseAgent == 'dsh';
   if (session == null) {
-    await choice.select(dsh ? null : cell.agent);
+    await choice.select(dsh ? null : baseAgent);
     if (dsh) {
       ref.read(currentSessionProvider.notifier).select(null);
     } else {
@@ -70,7 +73,7 @@ Future<void> openHiveSession(
     await choice.select(null);
     selectConversation(ref, id);
   } else {
-    await choice.select(cell.agent);
+    await choice.select(baseAgent);
     unawaited(
       ref
           .read(agentChatProvider.notifier)
@@ -270,7 +273,7 @@ class _HivePanelState extends ConsumerState<HivePanel> {
       children: [
         _head(
           context,
-          mark: HiveMark(cell.agent, name: cell.name, size: 42),
+          mark: HiveMark(model.brandOf(cell) ?? cell.agent, name: cell.name, size: 42),
           name: cell.name,
           badge: cell.isYou
               ? null
@@ -386,7 +389,7 @@ class _HivePanelState extends ConsumerState<HivePanel> {
             child: Row(
               spacing: 9,
               children: [
-                HiveMark.of(model.who(event.from), size: 19),
+                HiveMark.of(model.who(event.from), size: 19, brand: model.brandOf(model.who(event.from))),
                 Expanded(
                   child: Text(
                     event.headline,
@@ -443,7 +446,7 @@ class _HivePanelState extends ConsumerState<HivePanel> {
             child: Row(
               spacing: 10,
               children: [
-                HiveMark.of(cell),
+                HiveMark.of(cell, brand: widget.model.brandOf(cell)),
                 Text(cell.name, style: theme.textTheme.bodyMedium),
                 Expanded(
                   child: Text(

@@ -254,6 +254,7 @@ class _HiveMapState extends State<HiveMap> with SingleTickerProviderStateMixin {
                     height: radius * 2,
                     child: _Mark(
                       cell: cell,
+                      brand: model.brandOf(cell),
                       motion: _motion,
                       size: radius * 0.92,
                       label: hiveCellLabel(l10n, model, cell),
@@ -411,9 +412,17 @@ String hiveCellState(L10n l10n, HiveCell cell) {
 }
 
 class _Mark extends StatelessWidget {
-  const _Mark({required this.cell, required this.motion, required this.size, required this.label, required this.onTap});
+  const _Mark({
+    required this.cell,
+    this.brand,
+    required this.motion,
+    required this.size,
+    required this.label,
+    required this.onTap,
+  });
 
   final HiveCell cell;
+  final String? brand;
   final HiveMotion motion;
   final double size;
   final String label;
@@ -439,7 +448,7 @@ class _Mark extends StatelessWidget {
             curve: AppMotion.std,
             child: cell.isYou
                 ? Icon(AppIcons.account, size: size, color: Theme.of(context).colorScheme.onSurfaceVariant)
-                : AgentGlyph(id: cell.agent, label: cell.name, size: size),
+                : AgentGlyph(id: brand ?? cell.agent, label: cell.name, size: size),
           ),
         ),
       ),

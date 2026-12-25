@@ -561,7 +561,7 @@ class _Work extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 7,
               children: [
-                Padding(padding: const EdgeInsets.only(top: 1.5), child: HiveMark.of(model.who(event.from), size: 15)),
+                Padding(padding: const EdgeInsets.only(top: 1.5), child: HiveMark.of(model.who(event.from), size: 15, brand: model.brandOf(model.who(event.from)))),
                 Expanded(
                   child: Text.rich(
                     TextSpan(
@@ -623,7 +623,7 @@ class _Talk extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 7,
               children: [
-                Padding(padding: const EdgeInsets.only(top: 1.5), child: HiveMark.of(model.who(event.from), size: 15)),
+                Padding(padding: const EdgeInsets.only(top: 1.5), child: HiveMark.of(model.who(event.from), size: 15, brand: model.brandOf(model.who(event.from)))),
                 Expanded(
                   child: Text(
                     event.headline,

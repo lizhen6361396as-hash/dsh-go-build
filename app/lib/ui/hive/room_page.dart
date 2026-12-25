@@ -127,7 +127,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
     final question = room.question, to = view.seats[_to], stuck = model.stuck(room, now);
 
     final wide = MediaQuery.sizeOf(context).width >= HivePage.wideMin;
-    final showTopBoardOnMobile = evaUiBuild && !wide && view.tasks.isNotEmpty;
+    // With the keyboard up the board would push the writer (and attached files) under it.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final showTopBoardOnMobile = evaUiBuild && !wide && view.tasks.isNotEmpty && !keyboardOpen;
     final isDark = theme.brightness == Brightness.dark;
     // What waits under the talk: work going on, what is held up, the line to write on.
     final foot = <Widget>[
@@ -441,6 +443,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                         if (liveModel.who(liveRoom.cells[seat.id]) case final cell?)
                           RoomMemberRow(
                             cell: cell,
+                            brand: seat.agent,
                             place: liveRoom.places[seat.id],
                             now: now,
                             mode: hiveSeatEffectiveMode(liveRoom, seat, cell),
@@ -653,7 +656,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
           child: Row(
             spacing: 9,
             children: [
-              HiveMark.of(cell),
+              HiveMark.of(cell, brand: model.brandOf(cell)),
               Expanded(
                 child: Text(
                   l10n.roomHeldUp(cell.name),
@@ -716,7 +719,7 @@ class _Happened extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       spacing: 6,
       children: [
-        HiveMark.of(cell, size: 18),
+        HiveMark.of(cell, size: 18, brand: model.brandOf(cell)),
         Flexible(
           child: Text.rich(
             TextSpan(
@@ -823,7 +826,7 @@ class _WordsState extends State<_Words> {
           children: [
             Text('@', style: marked),
             const SizedBox(width: 3),
-            HiveMark.of(to, size: 17),
+            HiveMark.of(to, size: 17, brand: widget.model.brandOf(to)),
             const SizedBox(width: 4),
             Text(to?.name ?? '', style: marked),
           ],
@@ -986,7 +989,7 @@ class _WordsState extends State<_Words> {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 7,
                 children: [
-                  HiveMark.of(cell, size: 22),
+                  HiveMark.of(cell, size: 22, brand: widget.model.brandOf(cell)),
                   Flexible(
                     child: Text.rich(
                       TextSpan(

@@ -72,7 +72,7 @@ List<HiveAskView> hiveAsksOf(HiveModel model, {String? room, String? cell}) => [
         HiveAskView(
           id: ask.id,
           cell: each.id,
-          agent: each.agent,
+          agent: model.brandOf(each) ?? each.agent,
           name: each.name,
           where: [?model.room(each.room)?.view.title, model.devices[each.device].name].join(' · '),
           permission: ask.kind == 'permission',

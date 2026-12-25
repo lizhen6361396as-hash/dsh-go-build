@@ -17,7 +17,6 @@ import 'package:flutter/material.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/hive_state.dart';
-import '../chat/agent/agent_mark.dart';
 import '../chat/dock/dock_pill.dart';
 import '../chat/dock/dock_stack.dart';
 import '../common/expand_reveal.dart';
@@ -69,7 +68,7 @@ class RoomDock extends StatelessWidget {
               child: tasks ? _Tasks(room: room, model: model, now: now, stuck: stuck, opens: opens) : null,
             ),
             _Slot(
-              child: who.isEmpty ? null : _Live(who: who, now: now, onOpen: onOpen),
+              child: who.isEmpty ? null : _Live(who: who, model: model, now: now, onOpen: onOpen),
             ),
           ],
           // Beside whichever card is in front, so it is at hand while the deck is folded too.
@@ -267,9 +266,10 @@ class _TasksState extends State<_Tasks> {
 
 /// Who is at what right now: one of them on the line, all of them once it is opened.
 class _Live extends StatefulWidget {
-  const _Live({required this.who, required this.now, required this.onOpen});
+  const _Live({required this.who, required this.model, required this.now, required this.onOpen});
 
   final List<HiveLiveOf> who;
+  final HiveModel model;
   final int now;
   final ValueChanged<HiveCell> onOpen;
 
@@ -370,7 +370,7 @@ class _LiveState extends State<_Live> with SingleTickerProviderStateMixin {
             child: SizedBox.square(
               dimension: DockMetrics.glyph,
               child: Center(
-                child: AgentGlyph(id: cell.agent, label: cell.name, size: 11),
+                child: HiveMark(widget.model.brandOf(cell) ?? cell.agent, name: cell.name, size: 11),
               ),
             ),
           ),

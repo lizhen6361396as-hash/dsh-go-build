@@ -471,6 +471,7 @@ class HiveModel {
     required this.rooms,
     required this.events,
     this.away = const {},
+    this.brands = const {},
   });
 
   final List<HiveSource> devices;
@@ -481,6 +482,13 @@ class HiveModel {
   /// Members of rooms whose device cannot be reached now. They are nowhere on the map, but
   /// what they said stays.
   final Map<String, HiveCell> away;
+
+  /// The per-model id of each room seat's cell (`dsh:opencode-go:...`), keyed by cell id.
+  /// A cell keeps the shared backend (`dsh`) for logic; its mark names the real model.
+  final Map<String, String> brands;
+
+  /// What to draw for [cell]: its seat's model when it sits in a room, else its backend.
+  String? brandOf(HiveCell? cell) => cell == null ? null : brands[cell.id];
 
   /// Whoever [id] is, here or away.
   HiveCell? who(String? id) => cells[id] ?? away[id];
@@ -542,6 +550,7 @@ class HiveModel {
     final held = <String, ({RoomTask task, String room})>{}, away = <String, HiveCell>{};
     // A cell that is a member's session goes by that member's name.
     final named = <String, String>{};
+    final brands = <String, String>{};
     final seatModes = <(String, String), String>{};
     String absent(RoomSeat seat) {
       final id = 'away:${seat.node}/${seat.agent}';
@@ -595,6 +604,7 @@ class HiveModel {
         final cellId = seats[seat.id]!;
         if (shown.held(seat.id) case final task?) held[cellId] = (task: task, room: id);
         if (seat.name.isNotEmpty && (homes[seat.id]?.sits(id, seat) ?? false)) named[cellId] = seat.name;
+        if (hiveAgentIsModelSeat(seat.agent)) brands[cellId] = seat.agent;
         if (seat.mode case final mode?) seatModes[(id, cellId)] = mode;
       }
       events.addAll(_eventsOf(id, shown, seats));
@@ -664,7 +674,7 @@ class HiveModel {
     events
       ..removeWhere((event) => !cells.containsKey(event.from) && !away.containsKey(event.from))
       ..sort((a, b) => a.time - b.time);
-    return HiveModel(devices: sources, cells: cells, rooms: rooms, events: events, away: away);
+    return HiveModel(devices: sources, cells: cells, rooms: rooms, events: events, away: away, brands: brands);
   }
 
   static Iterable<HiveEvent> _eventsOf(String room, RoomView view, Map<String, String> cells) sync* {
@@ -788,12 +798,33 @@ class _Device {
 String hiveSeatName(RoomSeat seat) => seat.name.isEmpty ? hiveAgentName(seat.agent, seat.label) : seat.name;
 
 /// What people call an agent.
-String hiveAgentName(String id, String label) => switch (id) {
-  'dsh' || 'acp:dsh' => 'DSH',
-  'claude' => 'Claude',
-  'codex' => 'Codex',
-  _ => label,
-};
+String hiveAgentName(String id, String label) {
+  switch (id) {
+    case 'dsh' || 'acp:dsh':
+      return 'DSH';
+    case 'claude':
+      return 'Claude';
+    case 'codex':
+      return 'Codex';
+  }
+  if (id.startsWith('dsh:')) {
+    final parts = id.split(':');
+    if (parts.length >= 3) {
+      final provider = parts[1].toLowerCase();
+      final lowerLabel = label.toLowerCase();
+      if (provider.contains('opencode')) {
+        return lowerLabel.contains('opencode') ? label : 'OpenCode Go · $label';
+      }
+      if (provider == 'deepseek' || provider == 'deepseek-official') {
+        return label.contains('官方') ? label : 'DeepSeek 官方 · $label';
+      }
+      if (provider.isNotEmpty && !lowerLabel.contains(provider)) {
+        return '${parts[1]} · $label';
+      }
+    }
+  }
+  return label;
+}
 
 /// The real agent behind a per-model Hive seat (`dsh:provider:model`, `acp:agy|model`).
 String hiveAgentBaseId(String id) {

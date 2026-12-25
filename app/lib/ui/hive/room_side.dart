@@ -282,6 +282,7 @@ class RoomSide extends StatelessWidget {
             if (model.who(room.cells[seat.id]) case final cell?)
               RoomMemberRow(
                 cell: cell,
+                brand: seat.agent,
                 place: room.places[seat.id],
                 now: now,
                 mode: hiveSeatEffectiveMode(room, seat, cell),
@@ -416,6 +417,7 @@ class RoomMemberRow extends StatelessWidget {
   const RoomMemberRow({
     super.key,
     required this.cell,
+    this.brand,
     required this.place,
     required this.now,
     this.mode,
@@ -428,6 +430,9 @@ class RoomMemberRow extends StatelessWidget {
   });
 
   final HiveCell cell;
+
+  /// The seat's real model id (`dsh:cnmoai-gpt:...`), when the room knows it.
+  final String? brand;
 
   /// The device it is on, as the person calls it; null while that is out of reach.
   final String? place;
@@ -460,7 +465,7 @@ class RoomMemberRow extends StatelessWidget {
         child: Row(
           spacing: 12,
           children: [
-            HiveMark.of(cell, size: 34),
+            HiveMark.of(cell, size: 34, brand: brand),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

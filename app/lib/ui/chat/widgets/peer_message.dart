@@ -134,7 +134,7 @@ _PeerIdentity _resolveIdentity({
     for (final cell in hive.cells.values) {
       if (cell.session != local) continue;
       if (hostId != null && (cell.device < 0 || hive.devices[cell.device].view.id != hostId)) continue;
-      return _PeerIdentity(agentId: cell.agent, name: cell.name);
+      return _PeerIdentity(agentId: hive.brandOf(cell) ?? cell.agent, name: cell.name);
     }
   }
 

@@ -15,11 +15,11 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/hive_state.dart';
-import '../chat/agent/agent_mark.dart';
 import '../common/pressable.dart';
 import '../common/text_shimmer.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import 'hive_bits.dart';
 import 'hive_doing.dart';
 import 'hive_map.dart' show HiveTint;
 
@@ -33,13 +33,13 @@ String roomSpan(L10n l10n, int from, int to) {
 typedef HiveDeed = ({IconData icon, String text});
 
 /// One who shows in the pane: its cell, the task it has in hand, and (outside a room) where it is.
-typedef HiveLiveOf = ({HiveCell cell, RoomTask? task, String? where});
+typedef HiveLiveOf = ({HiveCell cell, RoomTask? task, String? where, String? brand});
 
 /// The members of [room] that are at work.
 List<HiveLiveOf> roomWorkers(HiveRoom room, HiveModel model) => [
   for (final seat in room.view.seats.values)
     if (model.cells[room.cells[seat.id]] case final cell? when cell.busy)
-      (cell: cell, task: room.view.held(seat.id), where: null),
+      (cell: cell, task: room.view.held(seat.id), where: null, brand: model.brandOf(cell) ?? seat.agent),
 ];
 
 /// What each of those watched does now, what it did just before (the latest last), and since
@@ -55,7 +55,7 @@ class HiveLiveMemory {
       before.remove(gone);
       since.remove(gone);
     }
-    for (final (:cell, task: _, where: _) in who) {
+    for (final (:cell, task: _, where: _, brand: _) in who) {
       since.putIfAbsent(cell.id, () => now);
       final call = cell.doing;
       if (call == null) continue;
@@ -148,7 +148,7 @@ class _HiveLiveState extends State<HiveLive> with SingleTickerProviderStateMixin
     final lines = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (index, (:cell, :task, :where)) in who.indexed) ...[
+        for (final (index, (:cell, :task, :where, :brand)) in who.indexed) ...[
           if (index > 0)
             Divider(
               height: 1,
@@ -162,6 +162,7 @@ class _HiveLiveState extends State<HiveLive> with SingleTickerProviderStateMixin
             cell: cell,
             task: task,
             where: where,
+            brand: brand,
             doing: _memory.doing[cell.id],
             before: _memory.before[cell.id] ?? const [],
             since: task?.since ?? _memory.since[cell.id] ?? widget.now,
@@ -205,6 +206,7 @@ class _Line extends StatelessWidget {
     required this.cell,
     required this.task,
     required this.where,
+    required this.brand,
     required this.doing,
     required this.before,
     required this.since,
@@ -218,6 +220,7 @@ class _Line extends StatelessWidget {
 
   /// The device it is on and the room it works in, where that is not plain from the page.
   final String? where;
+  final String? brand;
   final HiveDeed? doing;
   final List<HiveDeed> before;
   final int since;
@@ -259,7 +262,7 @@ class _Line extends StatelessWidget {
                     light: tint.honey,
                   ),
                   child: Center(
-                    child: AgentGlyph(id: cell.agent, label: cell.name, size: 14),
+                    child: HiveMark(brand ?? cell.agent, name: cell.name, size: 14),
                   ),
                 ),
               ),

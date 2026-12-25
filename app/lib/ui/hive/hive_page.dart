@@ -205,7 +205,7 @@ class _HivePageState extends ConsumerState<HivePage> with WidgetsBindingObserver
     final atWork = <HiveLiveOf>[
       for (final cell in model.cells.values)
         if (!cell.isYou && (cell.busy || cell.waiting))
-          (cell: cell, task: cell.task, where: model.devices.length > 1 ? model.devices[cell.device].name : null),
+          (cell: cell, task: cell.task, where: model.devices.length > 1 ? model.devices[cell.device].name : null, brand: model.brandOf(cell)),
     ];
     final picked = model.cells.containsKey(_picked) ? _picked : null;
     final device = _device != null && _device! < model.devices.length ? _device : null;
@@ -725,13 +725,13 @@ class _EventRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(
           children: [
-            HiveMark.of(model.who(event.from), size: 19),
+            HiveMark.of(model.who(event.from), size: 19, brand: model.brandOf(model.who(event.from))),
             if (to != null) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 3),
                 child: Icon(AppIcons.disclosure, size: 11, color: colors.textTertiary),
               ),
-              HiveMark.of(to, size: 19),
+              HiveMark.of(to, size: 19, brand: model.brandOf(to)),
             ],
             const SizedBox(width: 9),
             Expanded(

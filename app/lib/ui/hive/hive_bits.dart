@@ -54,7 +54,9 @@ String hiveSayTo(L10n l10n, String name) =>
 class HiveMark extends StatelessWidget {
   const HiveMark(this.agent, {super.key, required this.name, this.size = 22});
 
-  HiveMark.of(HiveCell? cell, {super.key, this.size = 22}) : agent = cell?.agent ?? '', name = cell?.name ?? '';
+  HiveMark.of(HiveCell? cell, {super.key, this.size = 22, String? brand})
+      : agent = brand ?? cell?.agent ?? '',
+        name = cell?.name ?? '';
 
   final String agent;
   final String name;

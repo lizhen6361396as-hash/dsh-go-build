@@ -196,12 +196,12 @@ class EvaModelBrandIcon extends StatelessWidget {
     }
     if (k.contains('gemini')) return 'assets/eva/icons/gemini.png';
     if (k.contains('claude') || k.contains('anthropic')) return 'assets/eva/icons/claude.png';
+    if (k.contains('opencode')) {
+      return isDark ? 'assets/eva/icons/opencode_dark.png' : 'assets/eva/icons/opencode.png';
+    }
     if (k.contains('deepseek') || k == 'dsh') return 'assets/eva/icons/deepseek.png';
     if (k.contains('codex') || k.contains('openai') || k.contains('gpt') || k.contains('o3') || k.contains('o4')) {
       return isDark ? 'assets/eva/icons/openai_dark.png' : 'assets/eva/icons/openai.png';
-    }
-    if (k.contains('opencode')) {
-      return isDark ? 'assets/eva/icons/opencode_dark.png' : 'assets/eva/icons/opencode.png';
     }
     if (k.contains('qwen')) return 'assets/eva/icons/qwen.png';
     if (k.contains('ollama')) {

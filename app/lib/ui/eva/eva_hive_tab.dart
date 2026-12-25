@@ -40,9 +40,97 @@ class EvaHiveTab extends ConsumerStatefulWidget {
 
 class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
   String? _selectedCellId;
+  String? _selectedRoomId;
   bool _showArchivedRooms = false;
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   String _roomKey(String roomId) => 'hive:$roomId';
+
+  /// The honeycomb only belongs to a group: scope cells/events to its seats so the
+  /// device's other model sessions never pile up as stray DS nodes on the map.
+  HiveModel _scopeToRoom(HiveModel model, HiveRoom room) {
+    final seats = <String, HiveCell>{};
+    final away = <String, HiveCell>{};
+    for (final id in room.cells.values) {
+      if (model.cells[id] case final cell?) {
+        seats[id] = cell;
+      } else if (model.away[id] case final cell?) {
+        away[id] = cell;
+      }
+    }
+    // A cell's own agent is the shared backend (`dsh`/`acp:agy`); the seat keeps the
+    // per-model id, which is what tells GPT/OpenCode/DeepSeek seats apart on the map.
+    final seatAgents = <String, String>{
+      for (final entry in room.cells.entries)
+        if (entry.key != HiveCell.you)
+          if (room.view.seats[entry.key] case final seat?) entry.value: seat.agent,
+    };
+    final seatNames = <String, String>{
+      for (final entry in room.cells.entries)
+        if (entry.key != HiveCell.you)
+          if (room.view.seats[entry.key] case final seat?) entry.value: hiveSeatName(seat),
+    };
+    // Keep device indices stable for the cells we show, drop devices that hold no seat.
+    final used = {
+      for (final cell in seats.values)
+        if (cell.device >= 0 && cell.device < model.devices.length) cell.device,
+    }.toList()
+      ..sort();
+    final devices = [for (final i in used) model.devices[i]];
+    final indexOf = {for (var n = 0; n < used.length; n++) used[n]: n};
+    HiveCell move(HiveCell c) => HiveCell(
+          id: c.id,
+          device: indexOf[c.device] ?? -1,
+          agent: seatAgents[c.id] ?? c.agent,
+          name: seatNames[c.id] ?? c.name,
+          session: c.session,
+          busy: c.busy,
+          waiting: c.waiting,
+          asked: c.asked,
+          task: c.task,
+          room: c.room,
+          doing: c.doing,
+          still: c.still,
+          asks: c.asks,
+          mode: c.mode,
+          syntheticBypass: c.syntheticBypass,
+        );
+    final cells = {for (final e in seats.entries) e.key: move(e.value)};
+    if (!cells.containsKey(HiveCell.you)) {
+      final you = model.cells[HiveCell.you];
+      if (you != null) cells[HiveCell.you] = move(you);
+    }
+    return HiveModel(
+      devices: devices,
+      cells: cells,
+      rooms: [room],
+      events: model.events.where((e) => e.room == room.id).toList(),
+      away: away,
+    );
+  }
+
+  void _selectRoom(String roomId) {
+    Feel.tick();
+    if (_selectedRoomId == roomId) {
+      _openRoom(roomId);
+      return;
+    }
+    setState(() {
+      _selectedRoomId = roomId;
+      _selectedCellId = null;
+    });
+    if (_scroll.hasClients) {
+      unawaited(
+        _scroll.animateTo(0, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic),
+      );
+    }
+  }
 
   Future<void> _showRoomMenu(HiveRoom room, {required bool isArchived}) async {
     Feel.tick();
@@ -63,6 +151,12 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                   await ref.read(agentArchiveProvider.notifier).restore(key);
                 } else {
                   await ref.read(agentArchiveProvider.notifier).archive(key);
+                  if (mounted && _selectedRoomId == room.id) {
+                    setState(() {
+                      _selectedRoomId = null;
+                      _selectedCellId = null;
+                    });
+                  }
                 }
                 if (mounted) {
                   showBriefNotice(context, isArchived ? '已恢复「$title」' : '已归档「$title」');
@@ -95,6 +189,9 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                 } catch (_) {}
                 await ref.read(agentArchiveProvider.notifier).deleteForever(key);
                 if (mounted) {
+                  if (_selectedRoomId == room.id) {
+                    setState(() => _selectedRoomId = null);
+                  }
                   showBriefNotice(context, '已删除群聊「$title」');
                 }
               },
@@ -182,7 +279,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                       child: Icon(Icons.person_outline_rounded, size: 24, color: pal.textPrimary),
                     )
                   else
-                    EvaModelBrandIcon(kind: cell.agent, size: 42, showBg: true, isDark: isDark),
+                    EvaModelBrandIcon(kind: model.brandOf(cell) ?? cell.agent, size: 42, showBg: true, isDark: isDark),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -194,7 +291,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '$place · $statusLabel · ${cell.agent}',
+                          '$place · $statusLabel · ${model.brandOf(cell) ?? cell.agent}',
                           style: TextStyle(fontSize: 12, color: pal.textSecondary),
                         ),
                       ],
@@ -212,7 +309,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                     child: Row(
                       children: [
                         EvaModelBrandIcon(
-                          kind: model.who(ev.from)?.agent ?? ev.from,
+                          kind: model.brandOf(model.who(ev.from)) ?? model.who(ev.from)?.agent ?? ev.from,
                           size: 18,
                           showBg: false,
                           isDark: isDark,
@@ -387,14 +484,22 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                         ),
                         child: Row(
                           children: [
-                            EvaModelBrandIcon(kind: n.agent, size: 28, showBg: false, isDark: isDark),
+                            EvaModelBrandIcon(
+                              kind: model.brandOf(n) ?? n.agent,
+                              size: 28,
+                              showBg: false,
+                              isDark: isDark,
+                            ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(n.name, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: pal.textPrimary)),
-                                  Text('$place · ${n.agent}', style: TextStyle(fontSize: 11.5, color: pal.textSecondary)),
+                                  Text(
+                                    '$place · ${model.brandOf(n) ?? n.agent}',
+                                    style: TextStyle(fontSize: 11.5, color: pal.textSecondary),
+                                  ),
                                 ],
                               ),
                             ),
@@ -456,7 +561,6 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
 
     final deviceCount = model.devices.isEmpty ? 1 : model.devices.length;
     final agentCells = model.cells.values.where((c) => !c.isYou).toList();
-    final busyCount = agentCells.where((c) => c.busy).length;
     final hiveArchive = ref.watch(agentArchiveProvider);
     final allRooms = [...model.rooms]..sort((a, b) => b.last.compareTo(a.last));
     final activeRooms = allRooms.where((r) => !hiveArchive.isHidden(_roomKey(r.id))).toList();
@@ -464,6 +568,16 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
         .where((r) => hiveArchive.archived.contains(_roomKey(r.id)) && !hiveArchive.deleted.contains(_roomKey(r.id)))
         .toList();
     final rooms = _showArchivedRooms ? archivedRooms : activeRooms;
+    // The selection only counts while the room is in the list being shown: an archive,
+    // delete or tab flip elsewhere must not leave a stale honeycomb on screen.
+    final selectedRoom = _selectedRoomId == null
+        ? null
+        : rooms.where((r) => r.id == _selectedRoomId).firstOrNull;
+    final scopedModel = selectedRoom == null ? null : _scopeToRoom(model, selectedRoom);
+    final focusCells = selectedRoom == null
+        ? agentCells
+        : scopedModel!.cells.values.where((c) => !c.isYou).toList();
+    final busyCount = focusCells.where((c) => c.busy).length;
     final hiddenRoomIds = {
       for (final r in allRooms)
         if (hiveArchive.isHidden(_roomKey(r.id))) r.id,
@@ -484,6 +598,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
       child: Container(
         color: tokens.canvasBg,
         child: ListView(
+          controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
           padding: EdgeInsets.fromLTRB(16, topPad + 8, 16, 28),
           children: [
@@ -554,7 +669,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  '$deviceCount 台设备 · ${agentCells.length} 个模型节点 · $busyCount 个在忙',
+                  '$deviceCount 台设备 · ${focusCells.length} 个模型节点 · $busyCount 个在忙',
                   style: TextStyle(fontSize: 12, color: pal.textSecondary),
                 ),
                 Container(
@@ -608,23 +723,39 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
               color: tokens.accentPrimary.withValues(alpha: isDark ? 0.72 : 0.58),
             ),
 
-            // 2) Borderless Unit-03 Hexagonal Honeycomb directly below hairline (NO extra text bar!)
+            // 2) Honeycomb belongs to a group: the map only appears after its group is tapped,
+            //    so the device's other model sessions never pile up as stray DS nodes.
             const SizedBox(height: 6),
-            EvaHiveHexCanvas(
-              model: model,
-              pal: pal,
-              selectedCellId: _selectedCellId,
-              enableMotion: eva.effectiveEnableMotion,
-              onTapCell: (cell) => _onTapCell(cell, model, pal),
-            ),
-
-            // 3) Frameless 1-hour Activity Pulse Bar (`最近 1 小时`)
-            const SizedBox(height: 4),
-            _HiveActivityPulseStrip(
-              events: model.events,
-              now: now,
-              pal: pal,
-            ),
+            if (selectedRoom != null && scopedModel != null) ...[
+              _HiveGroupFocusBar(
+                title: selectedRoom.view.title.isNotEmpty ? selectedRoom.view.title : '协作群',
+                memberCount: focusCells.length,
+                pal: pal,
+                onBack: () {
+                  Feel.tick();
+                  setState(() {
+                    _selectedRoomId = null;
+                    _selectedCellId = null;
+                  });
+                },
+                onOpenRoom: () => _openRoom(selectedRoom.id),
+              ),
+              EvaHiveHexCanvas(
+                key: ValueKey('hive-room-${selectedRoom.id}'),
+                model: scopedModel,
+                pal: pal,
+                selectedCellId: _selectedCellId,
+                enableMotion: eva.effectiveEnableMotion,
+                onTapCell: (cell) => _onTapCell(cell, scopedModel, pal),
+              ),
+              // 3) Frameless 1-hour Activity Pulse Bar for the selected group
+              _HiveActivityPulseStrip(
+                events: scopedModel.events,
+                now: now,
+                pal: pal,
+              ),
+            ] else
+              _HiveGroupPickHint(roomCount: rooms.length, pal: pal),
 
             // 4) Unit-03 Two-Column Room Cards (1:1 velon-06a/06b, with archive & delete support)
             const SizedBox(height: 12),
@@ -636,13 +767,21 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                     ChoiceChip(
                       label: Text('协作群 (${activeRooms.length})'),
                       selected: !_showArchivedRooms,
-                      onSelected: (_) => setState(() => _showArchivedRooms = false),
+                      onSelected: (_) => setState(() {
+                        _showArchivedRooms = false;
+                        _selectedRoomId = null;
+                        _selectedCellId = null;
+                      }),
                     ),
                     const SizedBox(width: 8),
                     ChoiceChip(
                       label: Text('已归档 (${archivedRooms.length})'),
                       selected: _showArchivedRooms,
-                      onSelected: (_) => setState(() => _showArchivedRooms = true),
+                      onSelected: (_) => setState(() {
+                        _showArchivedRooms = true;
+                        _selectedRoomId = null;
+                        _selectedCellId = null;
+                      }),
                     ),
                   ],
                 ),
@@ -695,7 +834,8 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                           pal: pal,
                           cardFill: cardFill,
                           cardBorder: cardBorder,
-                          onTap: () => _openRoom(rooms[i].id),
+                          focused: rooms[i].id == _selectedRoomId,
+                          onTap: () => _selectRoom(rooms[i].id),
                           onMenu: () => unawaited(_showRoomMenu(rooms[i], isArchived: _showArchivedRooms)),
                         ),
                       ),
@@ -709,7 +849,8 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                             pal: pal,
                             cardFill: cardFill,
                             cardBorder: cardBorder,
-                            onTap: () => _openRoom(rooms[i + 1].id),
+                            focused: rooms[i + 1].id == _selectedRoomId,
+                            onTap: () => _selectRoom(rooms[i + 1].id),
                             onMenu: () => unawaited(_showRoomMenu(rooms[i + 1], isArchived: _showArchivedRooms)),
                           ),
                         ),
@@ -751,6 +892,131 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Header above the group-scoped honeycomb: back to all groups + open the group chat.
+class _HiveGroupFocusBar extends StatelessWidget {
+  const _HiveGroupFocusBar({
+    required this.title,
+    required this.memberCount,
+    required this.pal,
+    required this.onBack,
+    required this.onOpenRoom,
+  });
+
+  final String title;
+  final int memberCount;
+  final EvaHivePalette pal;
+  final VoidCallback onBack;
+  final VoidCallback onOpenRoom;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Row(
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onBack,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.arrow_back_rounded, size: 16, color: pal.textSecondary),
+                  const SizedBox(width: 4),
+                  Text(
+                    '协作群',
+                    style: TextStyle(fontSize: 12.4, fontWeight: FontWeight.w600, color: pal.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '$title · 本群蜂巢',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12.6, fontWeight: FontWeight.w700, color: pal.textPrimary),
+            ),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onOpenRoom,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '$memberCount 位成员 · 进入群聊',
+                    style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w600, color: pal.accent),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(Icons.chevron_right_rounded, size: 16, color: pal.accent),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Placeholder shown before a group is picked: the map stays hidden on purpose.
+class _HiveGroupPickHint extends StatelessWidget {
+  const _HiveGroupPickHint({required this.roomCount, required this.pal});
+
+  final int roomCount;
+  final EvaHivePalette pal;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      decoration: BoxDecoration(
+        color: pal.hexNodeFill,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: pal.cardBorder, width: 0.85),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: pal.amber.withValues(alpha: pal.isDark ? 0.16 : 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.hub_outlined, size: 18, color: pal.amber),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '点击协作群查看蜂巢构造',
+                  style: TextStyle(fontSize: 13.6, fontWeight: FontWeight.w700, color: pal.textPrimary),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  roomCount > 0
+                      ? '每个群只看本群成员，不再把设备上的全部模型堆进蜂巢。'
+                      : '先新建一个协作群，再点开它的蜂巢构造。',
+                  style: TextStyle(fontSize: 11.8, height: 1.3, color: pal.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -834,6 +1100,7 @@ class _Unit03RoomCard extends StatelessWidget {
     required this.pal,
     required this.cardFill,
     required this.cardBorder,
+    this.focused = false,
     required this.onTap,
     required this.onMenu,
   });
@@ -844,6 +1111,9 @@ class _Unit03RoomCard extends StatelessWidget {
   final EvaHivePalette pal;
   final Color cardFill;
   final Color cardBorder;
+
+  /// This group's honeycomb is on screen; tapping the card again opens its chat.
+  final bool focused;
   final VoidCallback onTap;
   final VoidCallback onMenu;
 
@@ -854,8 +1124,11 @@ class _Unit03RoomCard extends StatelessWidget {
     final seats = room.view.seats.values.toList();
     final (statusLine, isUrgent) = roomStatus(l10n, room, model, now);
     final hasQuestion = room.question != null || isUrgent;
-    final displayStatus = statusLine.trim().isNotEmpty
-        ? statusLine.trim()
+    final title = room.view.title.isNotEmpty ? room.view.title : '协作群';
+    // A room's last line can just echo its own title; don't print the title twice.
+    final status = statusLine.trim();
+    final displayStatus = status.isNotEmpty && status != title
+        ? status
         : (room.finished ? '全部已完成' : '${seats.length} 个模型就绪');
 
     return RepaintBoundary(
@@ -866,8 +1139,10 @@ class _Unit03RoomCard extends StatelessWidget {
           border: Border.all(
             color: hasQuestion
                 ? pal.nervRed.withValues(alpha: pal.isDark ? 0.36 : 0.24)
-                : cardBorder,
-            width: 0.9,
+                : focused
+                    ? pal.accent.withValues(alpha: pal.isDark ? 0.66 : 0.55)
+                    : cardBorder,
+            width: focused ? 1.5 : 0.9,
           ),
           boxShadow: pal.isDark
               ? null
@@ -895,7 +1170,7 @@ class _Unit03RoomCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          room.view.title.isNotEmpty ? room.view.title : '协作群',
+                          title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -988,13 +1263,13 @@ class _FramelessFeedRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            _miniIcon(fromCell?.agent ?? event.from),
+            _miniIcon(model.brandOf(fromCell) ?? fromCell?.agent ?? event.from),
             if (toCell != null) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Icon(Icons.chevron_right_rounded, size: 13, color: pal.textMuted),
               ),
-              _miniIcon(toCell.agent),
+              _miniIcon(model.brandOf(toCell) ?? toCell.agent),
             ],
             const SizedBox(width: 9),
             Expanded(

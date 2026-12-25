@@ -31,7 +31,7 @@ class HiveEntry extends ConsumerWidget {
         : roomStatus(l10n, room, model, ref.read(hiveClockProvider)());
     final marks = [
       for (final cell in model.cells.values)
-        if (!cell.isYou) (agent: cell.agent, name: cell.name),
+        if (!cell.isYou) (agent: model.brandOf(cell) ?? cell.agent, name: cell.name),
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
@@ -95,7 +95,7 @@ class HiveEntryTile extends ConsumerWidget {
         : l10n.hiveCountsQuiet(model.devices.length, model.agents);
     final marks = [
       for (final cell in model.cells.values)
-        if (!cell.isYou) (agent: cell.agent, name: cell.name),
+        if (!cell.isYou) (agent: model.brandOf(cell) ?? cell.agent, name: cell.name),
     ];
     return SettingsTile(
       key: const ValueKey('hive-entry-tile'),

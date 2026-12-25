@@ -246,7 +246,10 @@ class _NewRoomSheetState extends ConsumerState<_NewRoomSheet> {
         ? null
         : devices.reduce((a, b) => _modelChoices(b).length >= _modelChoices(a).length ? b : a);
     final modelChoices = [for (final device in devices) ..._modelChoices(device)];
-    final wanted = _picked ?? (preferred == null ? const <_Pick>[] : _modelChoices(preferred).take(3));
+    final wanted = _picked ??
+        (evaUiBuild
+            ? const <_Pick>[]
+            : (preferred == null ? const <_Pick>[] : _modelChoices(preferred).take(3)));
     final picked = [for (final pick in wanted) ?all.where((each) => same(each, pick)).firstOrNull];
     final cwd = ref.watch(agentNewChatCwdProvider), spread = {for (final pick in picked) pick.device.host}.length > 1;
     final head = theme.textTheme.labelLarge?.copyWith(color: scheme.onSurfaceVariant);
@@ -280,19 +283,43 @@ class _NewRoomSheetState extends ConsumerState<_NewRoomSheet> {
       final fillSoft = isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFEBE6DC);
       final unit03Leader = picked.where((p) => _roleOf(p) == '统领').firstOrNull ?? picked.firstOrNull;
       final unit03Starters = unit03Leader == null ? const <_Pick>[] : [unit03Leader];
-      final quickPool = modelChoices.take(6).toList();
+      // Show already-picked members + a provider-diverse quick pool so Antigravity never crowds out other cores.
+      final quickPool = <_Pick>[...picked];
+      final byGroup = <String, List<_Pick>>{};
+      for (final cand in modelChoices) {
+        final id = cand.agent.id;
+        final group = id.startsWith('dsh:')
+            ? id.split(':').take(2).join(':')
+            : hiveAgentBaseId(id);
+        byGroup.putIfAbsent(group, () => <_Pick>[]).add(cand);
+      }
+      var added = true;
+      var round = 0;
+      while (added && quickPool.length < 8) {
+        added = false;
+        for (final group in byGroup.values) {
+          if (round < group.length) {
+            final cand = group[round];
+            if (!quickPool.any((p) => same(p, cand))) {
+              quickPool.add(cand);
+              if (quickPool.length >= 8) break;
+            }
+            added = true;
+          }
+        }
+        round++;
+      }
       bool isPicked(_Pick cand) => picked.any((p) => same(p, cand));
       void toggleQuick(_Pick cand) {
         final next = List<_Pick>.from(picked);
         if (isPicked(cand)) {
-          if (next.length <= 1) return;
           next.removeWhere((p) => same(p, cand));
         } else {
           next.add(cand);
         }
         setState(() {
           _picked = next;
-          _ensureUniqueLeader(next);
+          if (next.isNotEmpty) _ensureUniqueLeader(next);
         });
       }
 
@@ -910,10 +937,11 @@ class _ModelChooserSheetState extends State<_ModelChooserSheet> {
                   final pick = shown[index];
                   return CheckboxListTile(
                     value: _chosen.contains(pick.agent.id),
+                    secondary: HiveMark(pick.agent.id, name: pick.agent.label, size: 22),
                     title: Text(hiveAgentName(pick.agent.id, pick.agent.label)),
                     subtitle: pick.agent.id == hiveAgentBaseId(pick.agent.id)
                         ? Text(l10n.commonDefault, style: theme.textTheme.bodySmall)
-                        : null,
+                        : Text(pick.agent.id, style: theme.textTheme.bodySmall),
                     onChanged: (on) => setState(() {
                       if (on == true) _chosen.add(pick.agent.id);
                       else _chosen.remove(pick.agent.id);
