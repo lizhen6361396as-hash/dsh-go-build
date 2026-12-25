@@ -864,7 +864,7 @@ class _LightPlateNineSlicePainter extends CustomPainter {
 
     // The 0.4dp inflation hides antialias seams between adjacent slices; the
     // outer edge is clipped by ClipRRect.
-    void slice(Rect src, Rect dst) => canvas.drawImageRect(src, dst.inflate(0.4), paint);
+    void slice(Rect src, Rect dst) => canvas.drawImageRect(image, src, dst.inflate(0.4), paint);
 
     final w = size.width;
     final h = size.height;
