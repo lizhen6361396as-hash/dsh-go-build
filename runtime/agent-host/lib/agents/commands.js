@@ -155,6 +155,12 @@ export function createAgentCommands(hub, {
       await hub.rooms.stop({ room: str(message.room, 64) });
       return {};
     },
+    async 'room-forget'(message) {
+      const room = str(message.room, 64);
+      if (!room) throw bad('room is required');
+      await hub.rooms.forget({ room });
+      return {};
+    },
     async 'room-seat-mode'(message) {
       const room = str(message.room, 64), seat = str(message.seat, 128), mode = str(message.mode, 128);
       if (!room || !seat || !mode?.trim()) throw bad('room, seat and mode are required');

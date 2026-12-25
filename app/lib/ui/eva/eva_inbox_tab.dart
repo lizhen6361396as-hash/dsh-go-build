@@ -402,6 +402,10 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
       final title = rawTitle != null && rawTitle.isNotEmpty ? chatTitleShown(rawTitle) : '未命名对话';
       final pendingKind = archived ? null : pendingMap[s.sessionId];
       final key = 'dsh:${s.sessionId}';
+      final actualModel = [s.raw['model'], s.raw['modelId'], s.raw['modelName'], s.raw['agentModel']]
+          .whereType<String>()
+          .map((value) => value.trim())
+          .firstWhere((value) => value.isNotEmpty, orElse: () => 'DeepSeek');
       late final EvaInboxEntry entry;
       entry = EvaInboxEntry(
         key: key,
@@ -411,16 +415,16 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
             : pendingKind != null
             ? '${pendingKind.label} · 点击立即处理'
             : s.running
-            ? 'DeepSeek · 正在执行中…'
-            : (s.cwd?.split('/').last ?? 'DeepSeek / DSH 主核心'),
-        kind: 'deepseek',
+            ? '$actualModel · 正在执行中…'
+            : (s.cwd?.split('/').last ?? '$actualModel / DSH 主核心'),
+        kind: actualModel,
         running: !archived && s.running,
         pending: pendingKind != null,
         unread: !archived && unreadSet.contains(s.sessionId),
         pinned: !archived && eva.pinnedSessionIds.contains(key),
         updatedMs: s.updatedAt.millisecondsSinceEpoch,
         dshSessionId: s.sessionId,
-        coreLabel: 'DeepSeek',
+        coreLabel: actualModel,
         onTap: () => _openDshChat(s.sessionId),
         onLongPress: () => unawaited(_showRowMenu(entry, isArchived: archived)),
       );

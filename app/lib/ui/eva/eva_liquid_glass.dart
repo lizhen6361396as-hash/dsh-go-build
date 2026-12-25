@@ -189,24 +189,130 @@ class EvaModelBrandIcon extends StatelessWidget {
   final bool showBg;
   final bool isDark;
 
+  static final RegExp _tokenSplit = RegExp(r'[^a-z0-9]+');
+  static final RegExp _trailingDigits = RegExp(r'[0-9]+$');
+
+  /// Model brand → icon family. Real model names only, never a relay.
+  static const Map<String, String> _modelBrands = {
+    'deepseek': 'deepseek',
+    'gemini': 'gemini',
+    'claude': 'claude',
+    'anthropic': 'claude',
+    'gpt': 'openai',
+    'openai': 'openai',
+    'codex': 'openai',
+    'o3': 'openai',
+    'o4': 'openai',
+    'qwen': 'qwen',
+    'ollama': 'ollama',
+  };
+
+  /// Model brands we ship no icon for: they keep the generic star, never the relay's mark.
+  static const Set<String> _uniconedModels = {
+    'glm',
+    'kimi',
+    'grok',
+    'minimax',
+    'mimo',
+    'hy',
+    'longcat',
+    'step',
+    'muse',
+    'iceman',
+    'omen',
+    'beam',
+    'catjam',
+    'spacebunny',
+  };
+
+  /// The icon of the model [raw] finally runs, not of the relay it is reached through:
+  /// `dsh:opencode-go:deepseek-v4.1-flash` and `OpenCode Go · DeepSeek V4.1 Flash` both draw the
+  /// DeepSeek whale, and a bare backend id (`acp:agy`) still names its own mark.
   static String? assetForKind(String raw, {required bool isDark}) {
-    final k = raw.toLowerCase();
-    if (k.contains('antigravity') || k.contains('acp:agy') || k == 'agy') {
-      return 'assets/eva/icons/antigravity.png';
+    final k = raw.trim().toLowerCase();
+    if (k.isEmpty) return null;
+    // The model wins: `dsh:opencode-go:...` contains `opencode` and `acp:agy|...` contains `agy`,
+    // so those relay words must never be read as the model.
+    final model = _modelSegment(k);
+    final byModel = _modelAsset(model, isDark: isDark) ?? _modelAsset(k, isDark: isDark);
+    if (byModel != null) return byModel;
+    // A brand without an icon is settled before the relay fallback, or the relay token in the
+    // same string would lend its mark (GLM on the OpenCode relay is not OpenCode).
+    if (_hasUniconedModel(model) || _hasUniconedModel(k)) return null;
+    return _relayAsset(k, isDark: isDark);
+  }
+
+  /// What names the model: after `|` for `acp:agy|<model>`, after `·` for `<relay> · <model>`,
+  /// else after the last `:` for `dsh:<relay>:<model>` / `provider:<model>`.
+  static String _modelSegment(String k) {
+    for (final separator in const ['|', '·', ':']) {
+      final at = k.lastIndexOf(separator);
+      if (at >= 0) return k.substring(at + 1);
     }
-    if (k.contains('gemini')) return 'assets/eva/icons/gemini.png';
-    if (k.contains('claude') || k.contains('anthropic')) return 'assets/eva/icons/claude.png';
+    return k;
+  }
+
+  static String? _modelAsset(String text, {required bool isDark}) {
+    for (final token in text.split(_tokenSplit)) {
+      final brand = _modelBrand(token);
+      if (brand != null) return _brandAsset(brand, isDark: isDark);
+    }
+    return null;
+  }
+
+  /// Reads a whole token (`gemini-4` → `gemini`); a version glued on (`qwen3`, `gpt4o`,
+  /// `deepseekv3`) still names its brand, and `o3` / `o4` only count as their own token.
+  static String? _modelBrand(String token) {
+    if (token.isEmpty) return null;
+    final exact = _modelBrands[token] ?? _modelBrands[token.replaceAll(_trailingDigits, '')];
+    if (exact != null) return exact;
+    if (token.contains('gpt')) return 'openai';
+    for (final entry in _modelBrands.entries) {
+      if (entry.key.length >= 4 && token.startsWith(entry.key)) return entry.value;
+    }
+    return null;
+  }
+
+  static bool _hasUniconedModel(String text) {
+    final tokens = text.split(_tokenSplit).where((token) => token.isNotEmpty).toList();
+    for (final token in tokens) {
+      if (_uniconedModels.contains(token) || _uniconedModels.contains(token.replaceAll(_trailingDigits, ''))) {
+        return true;
+      }
+      for (final brand in _uniconedModels) {
+        if (brand.length >= 4 && token.startsWith(brand)) return true;
+      }
+    }
+    final spaced = ' ${tokens.join(' ')} ';
+    return spaced.contains(' cat jam ') || spaced.contains(' space bunny ');
+  }
+
+  static String? _brandAsset(String brand, {required bool isDark}) => switch (brand) {
+    'deepseek' => 'assets/eva/icons/deepseek.png',
+    'gemini' => 'assets/eva/icons/gemini.png',
+    'claude' => 'assets/eva/icons/claude.png',
+    'qwen' => 'assets/eva/icons/qwen.png',
+    'openai' => isDark ? 'assets/eva/icons/openai_dark.png' : 'assets/eva/icons/openai.png',
+    'ollama' => isDark ? 'assets/eva/icons/ollama_dark.png' : 'assets/eva/icons/ollama.png',
+    _ => null,
+  };
+
+  /// Relay / backend mark, used only when the id itself names no model we know.
+  static String? _relayAsset(String k, {required bool isDark}) {
     if (k.contains('opencode')) {
       return isDark ? 'assets/eva/icons/opencode_dark.png' : 'assets/eva/icons/opencode.png';
     }
-    if (k.contains('deepseek') || k == 'dsh') return 'assets/eva/icons/deepseek.png';
-    if (k.contains('codex') || k.contains('openai') || k.contains('gpt') || k.contains('o3') || k.contains('o4')) {
-      return isDark ? 'assets/eva/icons/openai_dark.png' : 'assets/eva/icons/openai.png';
+    if (k.contains('antigravity') || k.contains('acp:agy') || k == 'agy') {
+      return 'assets/eva/icons/antigravity.png';
     }
-    if (k.contains('qwen')) return 'assets/eva/icons/qwen.png';
-    if (k.contains('ollama')) {
-      return isDark ? 'assets/eva/icons/ollama_dark.png' : 'assets/eva/icons/ollama.png';
+    if (k.contains('deepseek') || k == 'dsh' || k == 'acp:dsh') {
+      return 'assets/eva/icons/deepseek.png';
     }
+    if (k.contains('ollama')) return _brandAsset('ollama', isDark: isDark);
+    if (k.contains('cnmoai-gpt')) return _brandAsset('openai', isDark: isDark);
+    if (k.contains('cnmoai-gemini')) return 'assets/eva/icons/gemini.png';
+    if (k.contains('cnmoai-claude')) return 'assets/eva/icons/claude.png';
+    if (k.contains('cnmoai-qwen')) return 'assets/eva/icons/qwen.png';
     return null;
   }
 

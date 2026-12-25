@@ -16,6 +16,7 @@ import '../../state/settings_state.dart';
 import '../engine/engine_screen.dart';
 import '../settings/antigravity_risk_guard_page.dart';
 import '../theme/motion.dart';
+import '../theme/theme_reveal.dart';
 import 'eva_agent_switch_page.dart';
 import 'eva_cadillac_cockpit.dart';
 import 'eva_memory_page.dart';
@@ -50,7 +51,6 @@ class EvaNervHomeScreen extends ConsumerStatefulWidget {
 class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with WidgetsBindingObserver {
   EvaDevicePower _power = EvaDevicePower.unavailable;
   StreamSubscription<EvaDevicePower>? _powerSub;
-  Timer? _powerTimer;
 
   @override
   void initState() {
@@ -64,7 +64,6 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
         onError: (_) {},
       );
     } catch (_) {}
-    _powerTimer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(_refreshPower()));
   }
 
   @override
@@ -77,7 +76,6 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
   @override
   void dispose() {
     unawaited(_powerSub?.cancel());
-    _powerTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -105,7 +103,7 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
   void _toggleVisualState(bool currentlyDark) {
     Feel.tick();
     final next = currentlyDark ? ThemeMode.light : ThemeMode.dark;
-    unawaited(ref.read(settingsProvider.notifier).setThemeMode(next));
+    unawaited(ThemeRevealHost.run(context, () => ref.read(settingsProvider.notifier).setThemeMode(next)));
   }
 
   @override

@@ -37,7 +37,7 @@ class ThemeRevealHost extends StatefulWidget {
 
 class _ThemeRevealHostState extends State<ThemeRevealHost> with SingleTickerProviderStateMixin {
   static bool _active = false;
-  static const _duration = Duration(milliseconds: 560);
+  static const _duration = Duration(milliseconds: 720);
   static const _curve = Cubic(0.4, 0, 0.2, 1);
 
   /// 改动之后最多等这么多帧看新配色出来:设置经 Riverpod 传到 `MaterialApp` 要隔帧,
@@ -51,6 +51,9 @@ class _ThemeRevealHostState extends State<ThemeRevealHost> with SingleTickerProv
   ui.Image? _image;
   double _pixelRatio = 1;
   Offset? _lastDown;
+
+  /// 动效开始时（切换前）的深浅，决定粒子用深底冷白还是浅底墨蓝。
+  bool _fromDark = true;
 
   /// 最新一次切换。连着点时,旧的那次看到自己不是最新就不再收尾。
   int _run = 0;
@@ -66,6 +69,7 @@ class _ThemeRevealHostState extends State<ThemeRevealHost> with SingleTickerProv
   Future<void> _reveal(Future<void> Function() change) async {
     final run = ++_run;
     final before = Theme.of(context).brightness;
+    _fromDark = before == Brightness.dark;
     // 等当前这帧画完:截图要拿到按下之后的画面,而且渲染对象不能还脏着。
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
@@ -135,8 +139,21 @@ class _ThemeRevealHostState extends State<ThemeRevealHost> with SingleTickerProv
             if (image != null)
               Positioned.fill(
                 child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: _RevealPainter(image: image, pixelRatio: _pixelRatio, center: _lastDown, progress: _hole),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CustomPaint(
+                        painter: _RevealPainter(image: image, pixelRatio: _pixelRatio, center: _lastDown, progress: _hole),
+                      ),
+                      // 揭开前沿带出的粒子：旧配色在这一圈崩解、四散，再让新配色露出来。
+                      CustomPaint(
+                        painter: _DissolveParticlesPainter(
+                          progress: _hole,
+                          center: _lastDown,
+                          fromDark: _fromDark,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -181,4 +198,78 @@ class _RevealPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RevealPainter old) => old.image != image || old.center != center;
+}
+
+/// 沿揭开的圆前沿散开的粒子：每个粒子等到前沿扫过时才「碎掉」，
+/// 向外飞一点、拐个弯、变小淡出，配上一条细的能量环，像科幻界面的相位切换。
+class _DissolveParticlesPainter extends CustomPainter {
+  _DissolveParticlesPainter({required this.progress, required this.center, required this.fromDark})
+    : super(repaint: progress);
+
+  final Animation<double> progress;
+  final Offset? center;
+  final bool fromDark;
+
+  /// 粒子数：再多会影响中端机每帧的绘制预算。
+  static const _count = 260;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = progress.value;
+    if (p <= 0 || p >= 1) return;
+    final rect = Offset.zero & size;
+    final origin = center ?? rect.center;
+    final reach = [
+      rect.topLeft,
+      rect.topRight,
+      rect.bottomLeft,
+      rect.bottomRight,
+    ].map((corner) => (corner - origin).distance).reduce(math.max);
+    if (reach <= 0 || size.isEmpty) return;
+
+    // 同一个起点、同一次切换内每帧的粒子都要一致：按起点定种子，不按时间。
+    final rnd = math.Random(origin.dx.round() * 31 + origin.dy.round() * 17 + 7);
+    final spark = fromDark ? const Color(0xFF9FD8FF) : const Color(0xFF5C8FE6);
+    final hot = fromDark ? const Color(0xFFEDF7FF) : const Color(0xFF16294E);
+    final front = reach * p;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..color = spark.withValues(alpha: ((1 - p) * 0.36).clamp(0.0, 1.0).toDouble());
+    canvas.drawCircle(origin, front, ring);
+    final trail = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    for (var i = 0; i < _count; i++) {
+      final pos = Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height);
+      final delta = pos - origin;
+      final dist = delta.distance;
+      final sweep = (dist / reach) * 0.88 + rnd.nextDouble() * 0.10;
+      final life = ((p - sweep) / 0.26).clamp(0.0, 1.0);
+      // 每个粒子都取随机数，别因为 skip 让后面的随机序列错位。
+      final speed = 22 + rnd.nextDouble() * 78;
+      final curl = (rnd.nextDouble() - 0.5) * 40;
+      final radius = 0.8 + rnd.nextDouble() * 2.1;
+      final glow = rnd.nextDouble();
+      if (life <= 0 || life >= 1) continue;
+      final dir = dist < 0.5 ? const Offset(1, 0) : delta / dist;
+      final tangent = Offset(-dir.dy, dir.dx);
+      final ease = 1 - math.pow(1 - life, 2).toDouble();
+      final at = pos + dir * (speed * ease) + tangent * (curl * ease);
+      final alpha = (1 - life) * (1 - life) * (0.35 + glow * 0.55);
+      final color = (glow < 0.3 ? hot : spark).withValues(alpha: alpha.clamp(0.0, 1.0).toDouble());
+      canvas.drawCircle(at, radius * (1 - life * 0.62), Paint()..color = color);
+      if (i % 9 == 0) {
+        trail
+          ..strokeWidth = radius * 1.1
+          ..color = color.withValues(alpha: (alpha * 0.5).clamp(0.0, 1.0).toDouble());
+        canvas.drawLine(at, at - dir * (6 + ease * 26), trail);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DissolveParticlesPainter old) =>
+      old.progress != progress || old.center != center || old.fromDark != fromDark;
 }

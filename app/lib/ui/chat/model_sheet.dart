@@ -972,12 +972,21 @@ typedef ModelCardEntry<T> = ({T value, Key key, String name, String? description
 /// 两列等宽的模型卡,同一行等高、间距 12;单数时最后一张占满整行。An external
 /// agent's model sheet lays out its models with it too.
 class ModelCardGrid<T> extends StatelessWidget {
-  const ModelCardGrid({super.key, required this.entries, required this.selected, required this.onPick});
+  const ModelCardGrid({
+    super.key,
+    required this.entries,
+    required this.selected,
+    this.selectedKeys,
+    required this.onPick,
+  });
 
   final List<ModelCardEntry<T>> entries;
 
   /// The [ModelCardEntry.key] of the selected card.
   final Key? selected;
+
+  /// 多选时用：卡片的 [ModelCardEntry.key] 在此集合里就算选中（如新建协作群的选成员）。
+  final Set<Key>? selectedKeys;
   final ValueChanged<T>? onPick;
 
   static const gap = 12.0;
@@ -988,7 +997,7 @@ class ModelCardGrid<T> extends StatelessWidget {
       key: entry.key,
       name: entry.name,
       description: entry.description,
-      selected: entry.key == selected,
+      selected: selectedKeys?.contains(entry.key) ?? entry.key == selected,
       onTap: onPick == null ? null : () => onPick!(entry.value),
     );
     return LayoutBuilder(

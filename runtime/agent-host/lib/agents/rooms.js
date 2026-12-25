@@ -81,6 +81,8 @@ export class Rooms {
   #rooms = new Map(); // id -> { id, log, seats: Map(id -> seat), ctx, tried, nudged, told }
   #writing = Promise.resolve();
   #stateDirty = false;
+  /** Rooms the person deleted: never listed or followed again, whatever is still on disk. */
+  #deleted = new Set();
   /** The other hosts (neighbours.js), when there can be any. */
   others;
   #self;
@@ -114,7 +116,10 @@ export class Rooms {
     await replace(join(this.#dir, 'talk.jsonl'), lines(talk));
     const rooms = new Map(), stored = await read('rooms.jsonl');
     for (const row of rows(stored)) (rooms.get(row.room) ?? rooms.set(row.room, []).get(row.room)).push(row);
-    const live = [...rooms].filter(([, list]) => list.some(({ record }) => record?.time > Date.now() - KEEP_ROOMS));
+    let savedState = {};
+    try { savedState = JSON.parse(await read('state.json')) || {}; } catch { /* absent or corrupt: start fresh */ }
+    for (const id of Array.isArray(savedState.deleted) ? savedState.deleted : []) if (typeof id === 'string') this.#deleted.add(id);
+    const live = [...rooms].filter(([id, list]) => !this.#deleted.has(id) && list.some(({ record }) => record?.time > Date.now() - KEEP_ROOMS));
     const rawCount = [...rooms.values()].reduce((sum, list) => sum + list.length, 0);
     // Deduplicate records by id and keep only the latest seat binding per seat so restarts compact rooms.jsonl.
     const compacted = live.map(([id, list]) => {
@@ -127,8 +132,6 @@ export class Rooms {
       return [id, [...records, ...bindings.values()]];
     });
     const compactCount = compacted.reduce((sum, [, list]) => sum + list.length, 0);
-    let savedState = {};
-    try { savedState = JSON.parse(await read('state.json')) || {}; } catch { /* absent or corrupt: start fresh */ }
     for (const [id, list] of compacted) {
       const room = this.#room(id);
       for (const { record, seat, handle, cwd } of list) {
@@ -172,7 +175,7 @@ export class Rooms {
         for (const [seatId, seen] of room.told) if (seen.size > 0) told[seatId] = [...seen];
         if (Object.keys(told).length > 0) rooms[id] = { told };
       }
-      await replace(join(this.#dir, 'state.json'), JSON.stringify({ rooms }));
+      await replace(join(this.#dir, 'state.json'), JSON.stringify({ rooms, deleted: [...this.#deleted] }));
     }).catch(error => this.#logger?.warn?.(`rooms: state not kept (${error.message})`));
   }
 
@@ -230,6 +233,7 @@ export class Rooms {
 
   /** A new record, ours or another host's: kept, passed on and acted on. */
   #write(room, record, { applyMode = true } = {}) {
+    if (this.#deleted.has(room.id)) return;
     const here = [...room.seats.values()].filter(seat => seat.node === this.#self).map(seat => [seat, this.#holds(room, seat)]);
     const prevMode = record.seatMode ? room.seats.get(record.seatMode.seat)?.mode : undefined;
     if (!this.#take(room, record)) return;
@@ -302,6 +306,7 @@ export class Rooms {
   }
 
   #index(room) {
+    if (this.#deleted.has(room.id)) return;
     const { title, cwd } = room.log.about ?? {}, nodes = [...new Set([...room.seats.values()].map(seat => seat.node))];
     this.#node.feed('hive').append({ room: room.id, title, cwd, nodes }, { k: `r/${room.id}`, x: `r/${room.id}` });
   }
@@ -328,6 +333,7 @@ export class Rooms {
 
   /** The host at `node` keeps a room one of ours is in: read what it has of it. */
   join(id, node) {
+    if (this.#deleted.has(id)) return;
     const room = this.#rooms.get(id) ?? this.#room(id);
     if (room.read.has(node)) return;
     let head;
@@ -379,6 +385,7 @@ export class Rooms {
 
   /** Another host about a room both keep. */
   told(host, body) {
+    if (this.#deleted.has(body.id)) return;
     const node = this.others?.nodeOf(host);
     if (node) this.join(body.id, node);
     const room = this.#rooms.get(body.id) ?? this.#room(body.id), told = { host, ...body };
@@ -1372,6 +1379,25 @@ export class Rooms {
   async stop({ room: id }) {
     await this.ready;
     this.#pause(this.#known(id), YOU);
+  }
+
+  /** The person deleted this room: it stops, and neither this host nor a client following it sees it again. */
+  async forget({ room: id }) {
+    await this.ready;
+    const room = this.#rooms.get(id);
+    if (room) {
+      this.#pause(room, YOU);
+      for (const sub of room.read.values()) sub.close?.();
+      room.read.clear();
+      this.#rooms.delete(id);
+      this.#notifyWaiters(room);
+    }
+    if (!room && this.#deleted.has(id)) return;
+    this.#deleted.add(id);
+    // The same key as `#index`, so the entry that listed the room is gone for good.
+    this.#node.feed('hive').append({ room: id, gone: true }, { k: `r/${id}`, x: `r/${id}` });
+    this.#saveState();
+    await this.#writing; // the deletion is kept before the person is told it is done
   }
 
   /** Change one seat's permission mode across the room, and apply it immediately if live here. */

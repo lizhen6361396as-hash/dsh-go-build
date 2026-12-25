@@ -918,6 +918,27 @@ test('dropping a task clears prior question, options, and answer, and restart co
   assert.deepEqual(aBindings, [{ room: id, seat: 'a', handle: 'a/15', cwd: '/work/5' }]);
 });
 
+test('a room the person deletes is stopped, unlisted, and still gone after a restart', async t => {
+  const s1 = await stage(t, ['a', 'b'], async ({ text }) => (/opened a room/.test(text) ? 'on it' : 'PASS'));
+  const id = await s1.rooms.open({ agents: ['a'], cwd: '/work', text: 'this room goes away' });
+  await s1.settle();
+  const listed = () => [...s1.node.feed('hive').entries.values()].filter(([, body]) => body.room === id);
+  assert.deepEqual(listed().map(([, body]) => body.gone ?? false), [false]);
+  await s1.rooms.forget({ room: id });
+  assert.deepEqual(listed().map(([, body]) => body.gone), [true], 'the entry listing it is replaced by its tombstone');
+  await assert.rejects(s1.rooms.say({ room: id, text: 'anyone there?' }), /there is no room/, 'it is no room any more');
+  await s1.rooms.dispose();
+  await s1.settle();
+
+  const s2 = await stage(t, ['a', 'b'], async () => 'PASS', s1.dataRoot);
+  await s2.rooms.ready;
+  await s2.settle();
+  assert.equal([...s2.node.feed('hive').entries.values()].some(([, body]) => body.room === id), false, 'not listed after a restart');
+  assert.equal((await readFile(join(s1.dataRoot, 'hive', 'rooms.jsonl'), 'utf8')).includes(`"room":"${id}"`), false, 'and its rows are dropped');
+  assert.deepEqual(JSON.parse(await readFile(join(s1.dataRoot, 'hive', 'state.json'), 'utf8')).deleted, [id]);
+  await assert.rejects(s2.rooms.say({ room: id, text: 'hello' }), /there is no room/);
+});
+
 test('at random: no task is left in idle hands, and nothing runs on for ever', async () => {
   const total = { rooms: 0, tasks: 0, done: 0, freed: 0, asked: 0, paused: 0, turns: 0 };
   for (let seed = 1; seed <= Number(process.env.RUNS ?? 150); seed++) {

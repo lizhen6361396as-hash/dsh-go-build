@@ -193,7 +193,13 @@ class HiveWatch {
         for (final entry in entries) {
           final body = asMapOrEmpty(entry.body);
           if (asMap(body['here']) case final here?) _here = here;
-          if (asString(body['room']) case final room?) _followRoom(room);
+          if (asString(body['room']) case final room?) {
+            if (body['gone'] == true) {
+              _dropRoom(room);
+            } else {
+              _followRoom(room);
+            }
+          }
         }
       },
       onGone: () {
@@ -262,7 +268,13 @@ class HiveWatch {
               }
             }
           }
-          if (asString(body['room']) case final room?) _followNeighbourRoom(neighbour, room);
+          if (asString(body['room']) case final room?) {
+            if (body['gone'] == true) {
+              _dropNeighbourRoom(neighbour, room);
+            } else {
+              _followNeighbourRoom(neighbour, room);
+            }
+          }
         }
         _tell();
       },
@@ -308,6 +320,17 @@ class HiveWatch {
         if (RoomRecord.fromJson(entry.body, host: () => asString(_here['id'])) case final record?) log.know(record);
       }
     }, onGone: () {});
+  }
+
+  /// The Host forgot this room: stop following it, so it stays gone like the Host has it.
+  void _dropRoom(String id) {
+    _feeds.remove('t/$id')?.close();
+    _rooms.remove(id);
+  }
+
+  void _dropNeighbourRoom(_NeighbourWatch neighbour, String id) {
+    neighbour.feeds.remove('t/$id')?.close();
+    neighbour.rooms.remove(id);
   }
 
   static HiveAsk? _askOf(Object? json) {
@@ -523,6 +546,10 @@ class HiveWatch {
 
   /// Everybody in it stops until the person speaks there again.
   Future<void> stopRoom(String room) => _channel.request('room-stop', {'room': room});
+
+  /// Deletes a room on its Host for good: it is stopped, and the Host neither lists nor keeps it
+  /// again, so the deletion outlives a restart of the app.
+  Future<void> forgetRoom(String room) => _channel.request('room-forget', {'room': room});
 
   Future<void> dispose() async {
     _closed = true;

@@ -14,7 +14,9 @@ import '../../state/hive_state.dart';
 import '../../state/hosts_state.dart' show activeHostProvider;
 import '../common/expand_reveal.dart';
 import '../common/app_sheet.dart';
+import '../common/segmented_pill.dart';
 import '../common/sheet_title_bar.dart';
+import '../chat/model_sheet.dart' show ModelCardGrid;
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import '../workspace/workspace_switcher.dart' show showWorkspaceSheet;
@@ -283,40 +285,9 @@ class _NewRoomSheetState extends ConsumerState<_NewRoomSheet> {
       final fillSoft = isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFEBE6DC);
       final unit03Leader = picked.where((p) => _roleOf(p) == '统领').firstOrNull ?? picked.firstOrNull;
       final unit03Starters = unit03Leader == null ? const <_Pick>[] : [unit03Leader];
-      // Show already-picked members + a provider-diverse quick pool so Antigravity never crowds out other cores.
-      final quickPool = <_Pick>[...picked];
-      final byGroup = <String, List<_Pick>>{};
-      for (final cand in modelChoices) {
-        final id = cand.agent.id;
-        final group = id.startsWith('dsh:')
-            ? id.split(':').take(2).join(':')
-            : hiveAgentBaseId(id);
-        byGroup.putIfAbsent(group, () => <_Pick>[]).add(cand);
-      }
-      var added = true;
-      var round = 0;
-      while (added && quickPool.length < 8) {
-        added = false;
-        for (final group in byGroup.values) {
-          if (round < group.length) {
-            final cand = group[round];
-            if (!quickPool.any((p) => same(p, cand))) {
-              quickPool.add(cand);
-              if (quickPool.length >= 8) break;
-            }
-            added = true;
-          }
-        }
-        round++;
-      }
-      bool isPicked(_Pick cand) => picked.any((p) => same(p, cand));
       void toggleQuick(_Pick cand) {
         final next = List<_Pick>.from(picked);
-        if (isPicked(cand)) {
-          next.removeWhere((p) => same(p, cand));
-        } else {
-          next.add(cand);
-        }
+        next.removeWhere((p) => same(p, cand));
         setState(() {
           _picked = next;
           if (next.isNotEmpty) _ensureUniqueLeader(next);
@@ -416,24 +387,25 @@ class _NewRoomSheetState extends ConsumerState<_NewRoomSheet> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                // 3) Unit-03 Direct Member Pills + `+ 加模型`
-                Text('群成员（点按勾选）', style: head),
+                // 3) 队伍成员：只列已加入的；模型从和普通对话一样的模型选择器里挑
+                Text('群成员（点按移出）', style: head),
                 const SizedBox(height: 7),
                 Wrap(
                   key: const ValueKey('new-room-who'),
                   spacing: 7,
                   runSpacing: 7,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    for (final cand in quickPool)
+                    for (final cand in picked)
                       GestureDetector(
                         onTap: () => toggleQuick(cand),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
                           decoration: BoxDecoration(
-                            color: isPicked(cand) ? accent.withValues(alpha: isDark ? 0.22 : 0.12) : fillSoft,
+                            color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
                             borderRadius: BorderRadius.circular(18),
                             border: Border.all(
-                              color: isPicked(cand) ? accent.withValues(alpha: 0.55) : Colors.transparent,
+                              color: accent.withValues(alpha: 0.55),
                             ),
                           ),
                           child: Row(
@@ -449,11 +421,12 @@ class _NewRoomSheetState extends ConsumerState<_NewRoomSheet> {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 12.4,
-                                    fontWeight: isPicked(cand) ? FontWeight.w700 : FontWeight.w500,
-                                    color: isPicked(cand) ? accent : scheme.onSurface,
+                                    fontWeight: FontWeight.w700,
+                                    color: accent,
                                   ),
                                 ),
                               ),
+                              Icon(Icons.close_rounded, size: 13, color: accent.withValues(alpha: 0.8)),
                             ],
                           ),
                         ),
@@ -465,19 +438,28 @@ class _NewRoomSheetState extends ConsumerState<_NewRoomSheet> {
                         decoration: BoxDecoration(
                           color: fillSoft,
                           borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: accent.withValues(alpha: 0.35)),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           spacing: 4,
                           children: [
                             Icon(Icons.add_rounded, size: 16, color: accent),
-                            Text('加模型', style: TextStyle(fontSize: 12.4, fontWeight: FontWeight.w600, color: accent)),
+                            Text('选择模型', style: TextStyle(fontSize: 12.4, fontWeight: FontWeight.w600, color: accent)),
                           ],
                         ),
                       ),
                     ),
                   ],
                 ),
+                if (picked.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      '还没有成员：点「选择模型」按渠道挑好模型，确认后会加入下方队伍。',
+                      style: quiet,
+                    ),
+                  ),
                 // 4) Unit-03 Member Role & Duty Cards (唯一统领 + 干事/辅助/审查)
                 if (picked.isNotEmpty) ...[
                   const SizedBox(height: 13),
@@ -894,72 +876,177 @@ class _ModelChooserSheet extends StatefulWidget {
 }
 
 class _ModelChooserSheetState extends State<_ModelChooserSheet> {
-  late final Set<String> _chosen = {for (final pick in widget.selected) pick.agent.id};
+  late final Set<String> _chosen = {for (final pick in widget.selected) _pickId(pick)};
+  final _searchCtrl = TextEditingController();
   String _query = '';
+  String? _channel;
+
+  static String _pickId(_Pick pick) =>
+      '${pick.device.host.kind.name}:${pick.device.host.id}/${pick.agent.id}';
+
+  /// 和普通对话模型表一样的「渠道」分组：来源只是分组，最终模型名才是卡片标题。
+  static String _channelOf(_Pick pick) {
+    final id = pick.agent.id;
+    if (id.startsWith('dsh:')) {
+      final parts = id.split(':');
+      final provider = parts.length > 1 ? parts[1] : '';
+      return switch (provider) {
+        'opencode-go' => 'OpenCode Go',
+        'deepseek-official' => 'DeepSeek 官方',
+        'deepseek-account' => 'DeepSeek 账号',
+        'cnmoai-gpt' => 'CNMO · GPT',
+        'cnmoai-gemini' => 'CNMO · Gemini',
+        'google' => 'Google',
+        '' => 'DSH',
+        _ => provider,
+      };
+    }
+    if (id.startsWith('acp:agy') || id.contains('antigravity')) return 'Antigravity';
+    return hiveAgentName(hiveAgentBaseId(id), pick.agent.label);
+  }
+
+  /// 卡片上的模型名：渠道已经在分段里，这里只留最终模型。
+  static String _modelName(_Pick pick) {
+    var name = pick.agent.label.trim();
+    for (final prefix in const ['DSH · ', 'DSH·', 'DSH - ', 'DSH ']) {
+      if (name.startsWith(prefix) && name.length > prefix.length) {
+        name = name.substring(prefix.length).trim();
+        break;
+      }
+    }
+    if (name.isNotEmpty) return name;
+    final id = pick.agent.id;
+    final bar = id.lastIndexOf('|');
+    if (bar >= 0 && bar + 1 < id.length) return id.substring(bar + 1);
+    final parts = id.split(':');
+    return parts.length > 2 ? parts.sublist(2).join(':') : id;
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n, theme = Theme.of(context);
-    final needSearch = widget.variants.length > 8;
-    final shown = _query.trim().isEmpty
-        ? widget.variants
-        : widget.variants.where((pick) {
-            final q = _query.trim().toLowerCase();
-            return hiveAgentName(pick.agent.id, pick.agent.label).toLowerCase().contains(q) ||
-                pick.agent.id.toLowerCase().contains(q);
-          }).toList();
+    final groups = <String, List<_Pick>>{};
+    for (final pick in widget.variants) {
+      groups.putIfAbsent(_channelOf(pick), () => <_Pick>[]).add(pick);
+    }
+    final channels = groups.keys.toList(growable: false);
+    final shownChannel = _channel != null && groups.containsKey(_channel) ? _channel! : (channels.firstOrNull ?? '');
+    final q = _query.trim().toLowerCase();
+    final searching = q.isNotEmpty;
+    bool matches(_Pick pick) =>
+        _modelName(pick).toLowerCase().contains(q) ||
+        pick.agent.label.toLowerCase().contains(q) ||
+        pick.agent.id.toLowerCase().contains(q);
+    final list = searching ? widget.variants.where(matches).toList() : (groups[shownChannel] ?? const <_Pick>[]);
+    final chosenKeys = <Key>{
+      for (final pick in widget.variants)
+        if (_chosen.contains(_pickId(pick))) ValueKey(_pickId(pick)),
+    };
+    final multiDevice =
+        {for (final pick in widget.variants) '${pick.device.host.kind.name}:${pick.device.host.id}'}.length > 1;
+    final quietText = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    const inset = SheetTitleBar.inset;
     return SafeArea(
       top: false,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.72),
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.84),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             SheetTitleBar(widget.title),
-            if (needSearch)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(inset, 2, inset, 10),
+              child: TextField(
+                controller: _searchCtrl,
+                onChanged: (value) => setState(() => _query = value),
+                decoration: InputDecoration(
+                  hintText: l10n.searchSettingsHint,
+                  prefixIcon: const Icon(AppIcons.search, size: 20),
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ),
+            if (!searching && channels.length > 1)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: TextField(
-                  onChanged: (value) => setState(() => _query = value),
-                  decoration: InputDecoration(
-                    hintText: l10n.searchSettingsHint,
-                    prefixIcon: const Icon(AppIcons.search, size: 20),
-                    isDense: true,
-                    border: const OutlineInputBorder(),
-                  ),
+                padding: const EdgeInsets.only(bottom: 12),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final room = constraints.maxWidth - 2 * inset;
+                    final natural = SegmentedPill.naturalWidth(context, channels);
+                    if (natural <= room) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: inset),
+                        child: SegmentedPill<String>(
+                          height: 40,
+                          segments: [for (final c in channels) PillSegment(c, c)],
+                          selected: shownChannel,
+                          onChanged: (c) => setState(() => _channel = c),
+                        ),
+                      );
+                    }
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: inset),
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          for (final c in channels)
+                            ChoiceChip(
+                              label: Text(c),
+                              selected: c == shownChannel,
+                              onSelected: (_) => setState(() => _channel = c),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
             Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: shown.length,
-                itemBuilder: (context, index) {
-                  final pick = shown[index];
-                  return CheckboxListTile(
-                    value: _chosen.contains(pick.agent.id),
-                    secondary: HiveMark(pick.agent.id, name: pick.agent.label, size: 22),
-                    title: Text(hiveAgentName(pick.agent.id, pick.agent.label)),
-                    subtitle: pick.agent.id == hiveAgentBaseId(pick.agent.id)
-                        ? Text(l10n.commonDefault, style: theme.textTheme.bodySmall)
-                        : Text(pick.agent.id, style: theme.textTheme.bodySmall),
-                    onChanged: (on) => setState(() {
-                      if (on == true) _chosen.add(pick.agent.id);
-                      else _chosen.remove(pick.agent.id);
-                    }),
-                  );
-                },
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(inset, 2, inset, 10),
+                child: list.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        child: Center(child: Text('没有匹配的模型', style: quietText)),
+                      )
+                    : ModelCardGrid<_Pick>(
+                        key: ValueKey('${searching ? 'q$q' : shownChannel}|${list.length}'),
+                        entries: [
+                          for (final pick in list)
+                            (
+                              value: pick,
+                              key: ValueKey(_pickId(pick)),
+                              name: _modelName(pick),
+                              description: multiDevice ? pick.device.name : null,
+                            ),
+                        ],
+                        selected: null,
+                        selectedKeys: chosenKeys,
+                        onPick: (pick) => setState(() {
+                          final id = _pickId(pick);
+                          if (!_chosen.add(id)) _chosen.remove(id);
+                        }),
+                      ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+              padding: const EdgeInsets.fromLTRB(inset, 6, inset, 14),
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: () => Navigator.of(context).pop([
                     for (final pick in widget.variants)
-                      if (_chosen.contains(pick.agent.id)) pick,
+                      if (_chosen.contains(_pickId(pick))) pick,
                   ]),
-                  child: Text(l10n.commonDone),
+                  child: Text('加入队伍（${_chosen.length}）'),
                 ),
               ),
             ),

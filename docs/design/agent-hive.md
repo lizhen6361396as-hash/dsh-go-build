@@ -128,7 +128,7 @@ App 在 Agent 通道上发 `{op:"link", node}`，主机回 `{node}`，之后同�
 
 会话在等人决定的事放在它的 `asks` 里（没有就没有这个字段；`waiting` 照旧）：`{id, kind: 'permission' | 'question', title, text?, options: [{id, label, kind}], free}`。权限的 `kind` 是 Agent 自己给的（`allow-once`、`allow-always`、`reject`），问题的选项是 `choice`；`free` 表示问题也收人自己的话。多个部分的问题一次只给一个，`id` 是 `<请求>#<第几个>`，答完下一个才出现。在这里答了、在 Agent 自己的对话里答了、伴侣答了、这一轮结束或会话没了，`asks` 里的就没了；后一个答案不算错，什么也不做。登录用的密钥和链接不在其中。主机来源：外部 Agent（Claude、Codex、ACP 的 `acp:dsh`）由 `hub.js` 从 `permission.request`、`question.request` 记下；手机上 DSH 自己的会话由 `dsh-peer.js` 站在 `approval/request`、`user-questions/request` 链的最前面记下，再原样传下去，两边谁先答谁算。
 
-记录写在 `<数据目录>/hive/`：`id`、`talk.jsonl`、`rooms.jsonl`、`state.json`（每座位已读游标，重启不重吐旧未读）。30 天没有动静的群在启动时清掉。整份重写和附件都是先写旁边的 `.new` 再改名，文件要么是旧的要么是新的；主机被打断时写了半截的最后一行，下次启动时去掉，丢的只有那一条。主机重启后群和成员的会话都在，但没人说话或别的主机未推新动静就不会自己动起来。
+记录写在 `<数据目录>/hive/`：`id`、`talk.jsonl`、`rooms.jsonl`、`state.json`（每座位已读游标，重启不重吐旧未读；还有被人删掉的群 `deleted`，重启后不再列出）。30 天没有动静的群在启动时清掉。整份重写和附件都是先写旁边的 `.new` 再改名，文件要么是旧的要么是新的；主机被打断时写了半截的最后一行，下次启动时去掉，丢的只有那一条。主机重启后群和成员的会话都在，但没人说话或别的主机未推新动静就不会自己动起来。
 
 群里的一个成员就是一个会话，不是一个 Agent，所以它有自己的名字：坐下时主机给它一个（`seat.name`，见 `room-names.js`；群名里有汉字就用中文，否则用英文）。名字分二十六类，比如蜜源植物、宝石、星、节气、颜色、山、古城、古曲、航天器，全部在 `room-names.js` 里，加一类只是加一组。一个群只用一类，同一台主机上的各个群尽量各用一类，所以看名字也知道它是哪个群的；同一个群里不重名。名字写在记录里，人和 Agent 看到的是同一个；不带名字的旧记录照旧显示 Agent 的名字。座位记着它的会话，主机重启、或开着的会话太多被关掉之后，下次叫它时接着那一个。睡着的会话照样列在 `here.sessions` 里（带 `room`、`seat`，不在忙），所以从群里点进去的始终是它原来的对话。那个会话真的打不开了，主机才换一个新的，并在群里留一条 `{afresh: true}`：新会话被叫醒时会被告知这件事，并重新拿到群里最近说过的话。
 
@@ -156,6 +156,7 @@ App 在 Agent 通道上发 `{op:"link", node}`，主机回 `{node}`，之后同�
 | `room-assign` | `room`、`task`、`to` |
 | `room-answer` | `room`、`task`、`text` |
 | `room-stop` | `room` |
+| `room-forget` | `room`：人删掉这个群。先停住它，再从索引里拿掉（`hive` 里换成同 key 的 `{room, gone: true}`），记进 `state.json` 的 `deleted`；重启后不再列出、也不再跟着读它的记录 |
 | `ask-answer` | `key`、`ask`、`option?`（`asks` 里选项的 `id`）、`text?`（问题收人的话时）→ `{}`；已经没人问了得 `{already: true}`；选项不对才是 `bad-request` |
 | `peer-defaults` | `defaults`：各 Agent 新会话的模型、模式等，群里叫来的成员沿用 |
 

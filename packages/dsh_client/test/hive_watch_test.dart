@@ -145,6 +145,31 @@ void main() {
     expect(view.talk, isEmpty);
   });
 
+  test('a room the Host forgot is gone at once, and still gone after a restart', () async {
+    host
+      ..here(false)
+      ..room('r1');
+    await watch.start();
+    await until((view) => view.rooms['r1']?.all.length == 1);
+
+    // `rooms.js` `forget`: the room's entry is superseded by its tombstone.
+    host.node.append('hive', {'room': 'r1', 'gone': true}, {'k': 'r/r1', 'x': 'r/r1'});
+    final view = await until((view) => !view.rooms.containsKey('r1'));
+    expect(view.rooms, isEmpty);
+
+    // The Host starts again without the room: a watch that starts over finds no trace of it.
+    final old = host.socket!;
+    host.node = HiveNode('host-2');
+    host.here(false);
+    await old.close();
+    final again = HiveWatch(AgentChannel(() async => host.socket = _Socket(host)));
+    addTearDown(again.dispose);
+    final heard = again.changes.firstWhere((view) => view.id == 'pc');
+    await again.start();
+    await heard;
+    expect(again.view.rooms, isEmpty);
+  });
+
   test('speaks in rooms', () async {
     host.here(false);
     await watch.start();

@@ -913,7 +913,7 @@ class _WordsState extends State<_Words> {
                     open: _open,
                     child: evaLightUser
                         ? Text(event.text.trim(), style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white))
-                        : MarkdownBody(text: event.text, selectable: false),
+                        : MarkdownBody(text: event.text, selectable: true),
                   ),
                   const SizedBox(height: 3),
                   Row(
@@ -948,7 +948,7 @@ class _WordsState extends State<_Words> {
                     style: theme.textTheme.bodyMedium?.copyWith(height: 1.48, color: Colors.white),
                   )
                 else
-                  MarkdownBody(text: event.text, selectable: false),
+                  MarkdownBody(text: event.text, selectable: true),
               ],
             ),
           ),

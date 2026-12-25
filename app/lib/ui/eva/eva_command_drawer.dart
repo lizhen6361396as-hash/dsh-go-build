@@ -11,6 +11,7 @@ import '../../launch/launch_import.dart';
 import '../../state/eva_ui_state.dart';
 import '../../state/settings_state.dart';
 import '../common/brief_notice.dart';
+import '../theme/theme_reveal.dart';
 import '../engine/engine_screen.dart';
 import '../settings/antigravity_risk_guard_page.dart';
 import '../settings/erhaoji_page.dart';
@@ -177,7 +178,12 @@ class _EvaCommandDrawerState extends ConsumerState<EvaCommandDrawer> {
             selected: {isDark},
             onSelectionChanged: (s) {
               Feel.tick();
-              unawaited(settingsCtrl.setThemeMode(s.first ? ThemeMode.dark : ThemeMode.light));
+              unawaited(
+                ThemeRevealHost.run(
+                  context,
+                  () => settingsCtrl.setThemeMode(s.first ? ThemeMode.dark : ThemeMode.light),
+                ),
+              );
             },
           ),
           const SizedBox(height: 12),

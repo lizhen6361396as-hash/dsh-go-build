@@ -28,15 +28,18 @@ class AgentArchiveState {
 
 class AgentArchiveController extends Notifier<AgentArchiveState> {
   static const _key = 'antigravity_archive_v1';
+  Future<void>? _loadFuture;
+  Future<void> _writes = Future<void>.value();
 
   @override
   AgentArchiveState build() {
-    unawaited(_load());
+    unawaited(_ensureLoaded());
     return const AgentArchiveState();
   }
 
+  Future<void> _ensureLoaded() => _loadFuture ??= _load();
+
   Future<void> _load() async {
-    if (state.loaded) return;
     Set<String> archived = <String>{};
     Set<String> deleted = <String>{};
     try {
@@ -65,22 +68,32 @@ class AgentArchiveController extends Notifier<AgentArchiveState> {
   }
 
   Future<void> archive(String id) async {
-    if (!state.loaded) await _load();
-    final next = Set<String>.from(state.archived)..add(id);
-    await _save(state.copyWith(archived: next));
+    await _mutate(() {
+      final archived = Set<String>.from(state.archived)..add(id);
+      return state.copyWith(archived: archived);
+    });
   }
 
   Future<void> restore(String id) async {
-    if (!state.loaded) await _load();
-    final next = Set<String>.from(state.archived)..remove(id);
-    await _save(state.copyWith(archived: next));
+    await _mutate(() {
+      final archived = Set<String>.from(state.archived)..remove(id);
+      return state.copyWith(archived: archived);
+    });
   }
 
   Future<void> deleteForever(String id) async {
-    if (!state.loaded) await _load();
-    final archived = Set<String>.from(state.archived)..remove(id);
-    final deleted = Set<String>.from(state.deleted)..add(id);
-    await _save(state.copyWith(archived: archived, deleted: deleted));
+    await _mutate(() {
+      final archived = Set<String>.from(state.archived)..remove(id);
+      final deleted = Set<String>.from(state.deleted)..add(id);
+      return state.copyWith(archived: archived, deleted: deleted);
+    });
+  }
+
+  Future<void> _mutate(AgentArchiveState Function() update) async {
+    await _ensureLoaded();
+    final write = _writes.then((_) => _save(update()));
+    _writes = write.catchError((_) {});
+    await write;
   }
 }
 

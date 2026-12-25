@@ -86,7 +86,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
     final indexOf = {for (var n = 0; n < used.length; n++) used[n]: n};
     HiveCell move(HiveCell c) => HiveCell(
           id: c.id,
-          device: indexOf[c.device] ?? -1,
+          device: indexOf[c.device] ?? 0,
           agent: seatAgents[c.id] ?? c.agent,
           name: seatNames[c.id] ?? c.name,
           session: c.session,
@@ -101,10 +101,13 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
           mode: c.mode,
           syntheticBypass: c.syntheticBypass,
         );
-    final cells = {for (final e in seats.entries) e.key: move(e.value)};
+    final cells = {
+      for (final e in seats.entries)
+        if (indexOf.containsKey(e.value.device)) e.key: move(e.value),
+    };
     if (!cells.containsKey(HiveCell.you)) {
       final you = model.cells[HiveCell.you];
-      if (you != null) cells[HiveCell.you] = move(you);
+      if (you != null && indexOf.containsKey(you.device)) cells[HiveCell.you] = move(you);
     }
     return HiveModel(
       devices: devices,
@@ -172,7 +175,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                   context: context,
                   builder: (dCtx) => AlertDialog(
                     title: const Text('删除协作群'),
-                    content: Text('确定删除群聊「$title」？若有运行中的成员将先自动停止。'),
+                    content: Text('确定删除群聊「$title」？若有运行中的成员将先自动停止，删除后无法恢复。'),
                     actions: [
                       TextButton(onPressed: () => Navigator.of(dCtx).pop(false), child: const Text('取消')),
                       FilledButton(
@@ -187,10 +190,17 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                 try {
                   await room.source.watch?.stopRoom(room.id);
                 } catch (_) {}
+                // The Host forgets the room itself: hiding it here only would bring it back on the next restart.
+                try {
+                  await room.source.watch?.forgetRoom(room.id);
+                } catch (_) {}
                 await ref.read(agentArchiveProvider.notifier).deleteForever(key);
                 if (mounted) {
                   if (_selectedRoomId == room.id) {
-                    setState(() => _selectedRoomId = null);
+                    setState(() {
+                      _selectedRoomId = null;
+                      _selectedCellId = null;
+                    });
                   }
                   showBriefNotice(context, '已删除群聊「$title」');
                 }
@@ -563,10 +573,14 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
     final agentCells = model.cells.values.where((c) => !c.isYou).toList();
     final hiveArchive = ref.watch(agentArchiveProvider);
     final allRooms = [...model.rooms]..sort((a, b) => b.last.compareTo(a.last));
-    final activeRooms = allRooms.where((r) => !hiveArchive.isHidden(_roomKey(r.id))).toList();
-    final archivedRooms = allRooms
-        .where((r) => hiveArchive.archived.contains(_roomKey(r.id)) && !hiveArchive.deleted.contains(_roomKey(r.id)))
-        .toList();
+    final activeRooms = hiveArchive.loaded
+        ? allRooms.where((r) => !hiveArchive.isHidden(_roomKey(r.id))).toList()
+        : const <HiveRoom>[];
+    final archivedRooms = hiveArchive.loaded
+        ? allRooms
+            .where((r) => hiveArchive.archived.contains(_roomKey(r.id)) && !hiveArchive.deleted.contains(_roomKey(r.id)))
+            .toList()
+        : const <HiveRoom>[];
     final rooms = _showArchivedRooms ? archivedRooms : activeRooms;
     // The selection only counts while the room is in the list being shown: an archive,
     // delete or tab flip elsewhere must not leave a stale honeycomb on screen.
