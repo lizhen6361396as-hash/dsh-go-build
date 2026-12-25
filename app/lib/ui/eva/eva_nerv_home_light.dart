@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -706,71 +707,192 @@ class _LightEntryPlugBar extends StatelessWidget {
                 ),
               ],
             ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.asset(
-                  'assets/eva/plates/light_btn_card.png',
-                  fit: BoxFit.fill,
-                  filterQuality: FilterQuality.high,
-                  gaplessPlayback: true,
-                ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 4, 34, 14),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 5.5,
-                        height: 5.5,
-                        child: ColoredBox(color: Color(0xFFCB190F)),
-                      ),
-                      SizedBox(width: 8),
-                      Text(
-                        '04',
-                        style: TextStyle(
-                          fontFamily: 'EvaMatisse',
-                          fontSize: 25,
-                          fontWeight: FontWeight.w900,
-                          height: 1.0,
-                          letterSpacing: -0.6,
-                          color: Color(0xFF1C2026),
-                          fontFeatures: [FontFeature.tabularFigures()],
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  const _LightPlateNineSlice(),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 5, 34, 11),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Row(
+                          children: [
+                            SizedBox(
+                              width: 5.5,
+                              height: 5.5,
+                              child: ColoredBox(color: Color(0xFFCB190F)),
+                            ),
+                            SizedBox(width: 6),
+                            Text(
+                              'ENTRY // PLUG',
+                              style: TextStyle(
+                                fontFamily: 'JetBrainsMono',
+                                fontSize: 9.2,
+                                fontWeight: FontWeight.w700,
+                                height: 1.05,
+                                letterSpacing: 0.6,
+                                color: Color(0xFF7A766E),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      SizedBox(width: 9),
-                      Text(
-                        '插入栓',
-                        style: TextStyle(
-                          fontFamily: 'EvaMatisse',
-                          fontSize: 17.5,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF1C2026),
+                        SizedBox(height: 2),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              '04',
+                              style: TextStyle(
+                                fontFamily: 'EvaMatisse',
+                                fontSize: 25,
+                                fontWeight: FontWeight.w900,
+                                height: 1.0,
+                                letterSpacing: -0.6,
+                                color: Color(0xFF1C2026),
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                            SizedBox(width: 8),
+                            Text(
+                              '插入栓',
+                              style: TextStyle(
+                                fontFamily: 'EvaMatisse',
+                                fontSize: 17.5,
+                                fontWeight: FontWeight.w900,
+                                height: 1.0,
+                                color: Color(0xFF1C2026),
+                              ),
+                            ),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                '插件中心與全部功能',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.4,
+                                  color: Color(0xFF56544E),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      SizedBox(width: 9),
-                      Expanded(
-                        child: Text(
-                          'PLUG // 插件與全部功能',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'JetBrainsMono',
-                            fontSize: 9.2,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.5,
-                            color: Color(0xFF7A766E),
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Paints `light_btn_card.png` as a custom 9-slice. The plate carries its own
+/// bottom-left ticks and bottom-right chevron; those slices are painted at a
+/// fixed scale so they keep the original proportions on any bar width.
+class _LightPlateNineSlice extends StatefulWidget {
+  const _LightPlateNineSlice();
+
+  @override
+  State<_LightPlateNineSlice> createState() => _LightPlateNineSliceState();
+}
+
+class _LightPlateNineSliceState extends State<_LightPlateNineSlice> {
+  static const _asset = AssetImage('assets/eva/plates/light_btn_card.png');
+
+  ImageInfo? _info;
+
+  @override
+  void initState() {
+    super.initState();
+    final stream = _asset.resolve(const ImageConfiguration());
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (info, _) {
+        stream.removeListener(listener);
+        if (!mounted) {
+          info.dispose();
+          return;
+        }
+        setState(() {
+          _info?.dispose();
+          _info = info;
+        });
+      },
+      onError: (_, _) => stream.removeListener(listener),
+    );
+    stream.addListener(listener);
+  }
+
+  @override
+  void dispose() {
+    _info?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final info = _info;
+    if (info == null) {
+      return const ColoredBox(color: Color(0xFFEBE5DF));
+    }
+    return CustomPaint(painter: _LightPlateNineSlicePainter(info.image));
+  }
+}
+
+class _LightPlateNineSlicePainter extends CustomPainter {
+  const _LightPlateNineSlicePainter(this.image);
+
+  final ui.Image image;
+
+  // Same display scale the source plate has inside the 02/03 ceramic cards.
+  static const double _scale = 0.42;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..filterQuality = FilterQuality.high
+      ..isAntiAlias = true;
+
+    // The 0.4dp inflation hides antialias seams between adjacent slices; the
+    // outer edge is clipped by ClipRRect.
+    void slice(Rect src, Rect dst) => canvas.drawImageRect(src, dst.inflate(0.4), paint);
+
+    final w = size.width;
+    final h = size.height;
+    final topH = 40 * _scale;
+    final bottomH = 61 * _scale;
+    final leftW = 40 * _scale;
+    final rightW = 60 * _scale;
+    final ticksW = 214 * _scale;
+    final midH = h - topH - bottomH;
+    final bottomY = h - bottomH;
+
+    // Top band: fixed corners, blank top edge stretches horizontally.
+    slice(const Rect.fromLTWH(0, 0, 40, 40), Rect.fromLTWH(0, 0, leftW, topH));
+    slice(Rect.fromLTWH(40, 0, 315, 40), Rect.fromLTWH(leftW, 0, w - leftW - rightW, topH));
+    slice(const Rect.fromLTWH(355, 0, 60, 40), Rect.fromLTWH(w - rightW, 0, rightW, topH));
+
+    // Middle band: blank porcelain only, stretched both ways.
+    slice(const Rect.fromLTWH(0, 40, 40, 175), Rect.fromLTWH(0, topH, leftW, midH));
+    slice(const Rect.fromLTWH(40, 40, 315, 175), Rect.fromLTWH(leftW, topH, w - leftW - rightW, midH));
+    slice(const Rect.fromLTWH(355, 40, 60, 175), Rect.fromLTWH(w - rightW, topH, rightW, midH));
+
+    // Bottom band: tick block and chevron block stay at the fixed scale; only
+    // the blank span between them stretches horizontally.
+    slice(const Rect.fromLTWH(0, 215, 214, 61), Rect.fromLTWH(0, bottomY, ticksW, bottomH));
+    slice(Rect.fromLTWH(214, 215, 141, 61), Rect.fromLTWH(ticksW, bottomY, w - ticksW - rightW, bottomH));
+    slice(const Rect.fromLTWH(355, 215, 60, 61), Rect.fromLTWH(w - rightW, bottomY, rightW, bottomH));
+  }
+
+  @override
+  bool shouldRepaint(covariant _LightPlateNineSlicePainter oldDelegate) => oldDelegate.image != image;
 }
