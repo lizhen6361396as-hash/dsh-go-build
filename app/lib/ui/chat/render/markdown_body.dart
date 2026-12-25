@@ -3,8 +3,10 @@
 // See THIRD_PARTY_NOTICES.md.
 
 import 'dart:async';
+import 'dart:io' show File, Platform;
 
 import 'package:dsh_client/dsh_client.dart' show DshRemoteException;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
@@ -15,6 +17,7 @@ import '../../../links/page_links.dart' show openReplyPageLink;
 import '../../../state/artifacts.dart';
 import '../../../state/table_tint_state.dart';
 import '../../../state/workspace_state.dart';
+import '../../../update/installer.dart' show ChannelUpdateInstaller;
 import '../../common/edge_fade.dart';
 import '../../common/streaming_cursor.dart';
 import '../../theme/app_icons.dart';
@@ -310,9 +313,14 @@ class MarkdownBody extends StatefulWidget {
     if (!context.mounted) return;
     // `dshgo://open/<page>`: the guide's links to the app's own pages.
     if (openReplyPageLink(context, url)) return;
+    final apkPath = _localApkPath(url);
+    if (apkPath != null) {
+      unawaited(_openLocalApk(context, apkPath));
+      return;
+    }
     final uri = linkToOpen(url);
     if (uri != null) {
-      launchUrl(uri, mode: LaunchMode.externalApplication);
+      unawaited(_launchExternalLink(uri));
       return;
     }
     final scope = MarkdownImageScope.maybeOf(context);
@@ -331,6 +339,117 @@ class MarkdownBody extends StatefulWidget {
       return;
     }
     _preview(context, scope.sessionId, path);
+  }
+
+  static Future<void> _launchExternalLink(Uri uri) async {
+    try {
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok) {
+        await launchUrl(uri, mode: LaunchMode.platformDefault);
+      }
+    } catch (_) {
+      try {
+        await launchUrl(uri, mode: LaunchMode.platformDefault);
+      } catch (_) {}
+    }
+  }
+
+  /// Extracts a safe local Android `.apk` path from `file:///.../*.apk` or `/.../*.apk`.
+  /// Rejects traversal (`..`), control chars, and non-whitelisted roots.
+  @visibleForTesting
+  static String? _localApkPath(String raw) {
+    var target = raw.trim();
+    if (target.startsWith('<') && target.endsWith('>')) {
+      target = target.substring(1, target.length - 1).trim();
+    }
+    if (target.isEmpty || target.contains('\u0000')) return null;
+    String? path;
+    if (target.startsWith('file://')) {
+      final uri = Uri.tryParse(target);
+      if (uri == null || (uri.host.isNotEmpty && uri.host != 'localhost')) return null;
+      try {
+        path = uri.toFilePath();
+      } catch (_) {
+        path = Uri.decodeFull(uri.path);
+      }
+    } else if (target.startsWith('/')) {
+      path = target;
+    }
+    if (path == null || !path.toLowerCase().endsWith('.apk')) return null;
+    final segments = path.split('/');
+    if (segments.any((s) => s == '..')) return null;
+    const allowedPrefixes = [
+      '/sdcard/Download/',
+      '/storage/emulated/0/Download/',
+      '/data/user/0/',
+      '/data/data/',
+    ];
+    if (!allowedPrefixes.any(path.startsWith)) return null;
+    return path;
+  }
+
+  static Future<void> _openLocalApk(BuildContext context, String path) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (kIsWeb || !Platform.isAndroid) {
+      messenger?.showSnackBar(const SnackBar(content: Text('仅支持在 Android 设备上安装 APK')));
+      return;
+    }
+    if (!File(path).existsSync()) {
+      messenger?.showSnackBar(SnackBar(content: Text('未找到 APK 文件：$path')));
+      return;
+    }
+    const installer = ChannelUpdateInstaller();
+    String? detail;
+    try {
+      final info = await installer.inspect(path);
+      if (info.valid) {
+        final pkg = info.packageName ?? '';
+        final ver = info.versionName ?? '';
+        if (pkg.isNotEmpty || ver.isNotEmpty) {
+          detail = [if (pkg.isNotEmpty) '包名：$pkg', if (ver.isNotEmpty) '版本：$ver'].join('\n');
+        }
+      }
+    } catch (_) {}
+    if (!context.mounted) return;
+    final name = path.split('/').last;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('安装本地 APK'),
+        content: Text(
+          detail == null ? '确认调用系统安装器打开：\n$name\n($path)' : '$name\n$detail\n\n路径：$path',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('安装')),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      final allowed = await installer.canRequestInstalls();
+      if (!allowed) {
+        await installer.openInstallPermission();
+        if (context.mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            const SnackBar(content: Text('请先授予“安装未知应用”权限后再点按安装')),
+          );
+        }
+        return;
+      }
+      final opened = await installer.openWithSystemInstaller(path);
+      if (!opened && context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('无法拉起系统安装器，请检查文件权限')),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('调用系统安装器失败')),
+        );
+      }
+    }
   }
 
   static void _preview(BuildContext context, String sessionId, String path) {

@@ -42,6 +42,7 @@ class EvaNervArchiveLightHome extends StatefulWidget {
     required this.onOpenEngine,
     required this.onOpenGuard,
     required this.onOpenMemory,
+    required this.onOpenPlugins,
   });
 
   final EvaUiState eva;
@@ -63,6 +64,7 @@ class EvaNervArchiveLightHome extends StatefulWidget {
   final VoidCallback onOpenEngine;
   final VoidCallback onOpenGuard;
   final VoidCallback onOpenMemory;
+  final VoidCallback onOpenPlugins;
 
   @override
   State<EvaNervArchiveLightHome> createState() => _EvaNervArchiveLightHomeState();
@@ -153,9 +155,9 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 1) Upper 50%: Full-bleed Sunlit Beach Hero Poster
+                  // 1) Upper 45%: Full-bleed Sunlit Beach Hero Poster
                   Expanded(
-                    flex: 50,
+                    flex: 45,
                     child: ClipRect(
                       child: Stack(
                         fit: StackFit.expand,
@@ -258,9 +260,9 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                     ),
                   ),
 
-                  // 2) Middle 27%: Full-bleed Matte Vermilion Poster Block (1:1 velon-01-light-home-v3.png)
+                  // 2) Middle 25%: Full-bleed Matte Vermilion Poster Block (1:1 velon-01-light-home-v3.png)
                   Expanded(
-                    flex: 27,
+                    flex: 25,
                     child: Material(
                       color: const Color(0xFFBC1710),
                       child: InkWell(
@@ -469,38 +471,47 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                     ),
                   ),
 
-                  // 3) Lower 23%: Dual Clean 45° Mechanical Chamfered Ceramic Keys (`02 作戰核心` | `03 NERV 指揮部`)
+                  // 3) Lower 30%: Dual Ceramic Keys (`02 作戰核心` | `03 NERV 指揮部`) + `04 插入栓`
                   Expanded(
-                    flex: 23,
+                    flex: 30,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                      child: Row(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Expanded(
-                            child: _LightArchiveCell(
-                              code: 'SYS // CORE',
-                              dotColor: const Color(0xFFCB190F),
-                              number: '02',
-                              title: '作戰核心',
-                              subtitle: '切換獨立作戰空間 (${widget.coresCount} 路)',
-                              onTap: widget.onOpenCores,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  child: _LightArchiveCell(
+                                    code: 'SYS // CORE',
+                                    dotColor: const Color(0xFFCB190F),
+                                    number: '02',
+                                    title: '作戰核心',
+                                    subtitle: '切換獨立作戰空間 (${widget.coresCount} 路)',
+                                    onTap: widget.onOpenCores,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _LightArchiveCell(
+                                    code: 'MAGI // HIVE',
+                                    dotColor: const Color(0xFFD97706),
+                                    number: '03',
+                                    title: 'NERV 指揮部',
+                                    subtitle: widget.hivePending > 0
+                                        ? '${widget.hivePending} 項協作待拍板'
+                                        : '多模型無界蜂巢拓撲',
+                                    badge: widget.hivePending,
+                                    onTap: widget.onOpenHive,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _LightArchiveCell(
-                              code: 'MAGI // HIVE',
-                              dotColor: const Color(0xFFD97706),
-                              number: '03',
-                              title: 'NERV 指揮部',
-                              subtitle: widget.hivePending > 0
-                                  ? '${widget.hivePending} 項協作待拍板'
-                                  : '多模型無界蜂巢拓撲',
-                              badge: widget.hivePending,
-                              onTap: widget.onOpenHive,
-                            ),
-                          ),
+                          const SizedBox(height: 8),
+                          _LightEntryPlugBar(onTap: widget.onOpenPlugins),
                         ],
                       ),
                     ),
@@ -663,6 +674,84 @@ class _LightArchiveCell extends StatelessWidget {
                 ],
               ),
             ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LightEntryPlugBar extends StatelessWidget {
+  const _LightEntryPlugBar({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFBF9F4),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: const Color(0xFF1F1A14).withValues(alpha: 0.11),
+              width: 0.9,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF1F1A14).withValues(alpha: 0.055),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(width: 5.5, height: 5.5, color: const Color(0xFF0F766E)),
+              const SizedBox(width: 8),
+              const Text(
+                '04',
+                style: TextStyle(
+                  fontFamily: 'EvaMatisse',
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  height: 1.0,
+                  color: Color(0xFF1C2026),
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                '插入栓',
+                style: TextStyle(
+                  fontFamily: 'EvaMatisse',
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF1C2026),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'ENTRY PLUG // 插件中心',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'JetBrainsMono',
+                    fontSize: 9.2,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                    color: Color(0xFF7A766E),
+                  ),
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, size: 20, color: Color(0xFF56544E)),
             ],
           ),
         ),

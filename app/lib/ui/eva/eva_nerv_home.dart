@@ -14,6 +14,7 @@ import '../../state/hive_state.dart';
 import '../../state/sessions_state.dart';
 import '../../state/settings_state.dart';
 import '../engine/engine_screen.dart';
+import '../plugins/plugins_screen.dart';
 import '../settings/antigravity_risk_guard_page.dart';
 import '../theme/motion.dart';
 import '../theme/theme_reveal.dart';
@@ -158,6 +159,7 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
             onOpenEngine: () => _push(context, const EngineScreen()),
             onOpenGuard: () => _push(context, const AntigravityRiskGuardPage()),
             onOpenMemory: () => _push(context, const EvaMemoryPage()),
+            onOpenPlugins: () => _push(context, const PluginsScreen()),
           )
         : EvaNervArchiveLightHome(
             key: const ValueKey('eva-home-archive'),
@@ -180,6 +182,7 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
             onOpenEngine: () => _push(context, const EngineScreen()),
             onOpenGuard: () => _push(context, const AntigravityRiskGuardPage()),
             onOpenMemory: () => _push(context, const EvaMemoryPage()),
+            onOpenPlugins: () => _push(context, const PluginsScreen()),
           );
 
     return AnimatedSwitcher(

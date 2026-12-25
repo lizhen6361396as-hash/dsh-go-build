@@ -13,6 +13,7 @@ import '../../state/settings_state.dart';
 import '../common/brief_notice.dart';
 import '../theme/theme_reveal.dart';
 import '../engine/engine_screen.dart';
+import '../plugins/plugins_screen.dart';
 import '../settings/antigravity_risk_guard_page.dart';
 import '../settings/erhaoji_page.dart';
 import '../settings/settings_screen.dart';
@@ -485,6 +486,13 @@ class _EvaCommandDrawerState extends ConsumerState<EvaCommandDrawer> {
                   subtitle: 'DSH Go 2.1.0 运行时启停与诊断',
                   tokens: tokens,
                   onTap: () => _push(context, const EngineScreen()),
+                ),
+                _DrawerTile(
+                  icon: Icons.extension_outlined,
+                  title: 'DSH 插件中心',
+                  subtitle: '工具插件 · 技能 · 原生插件总入口',
+                  tokens: tokens,
+                  onTap: () => _push(context, const PluginsScreen()),
                 ),
                 _DrawerTile(
                   icon: Icons.settings_outlined,

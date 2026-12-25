@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dsh_client/dsh_client.dart' show AgentLiveSession;
 import 'package:flutter/material.dart';
@@ -11,7 +12,7 @@ import '../../state/agent_live_state.dart';
 import '../../state/eva_ui_state.dart';
 import '../../state/hive_state.dart';
 import '../common/brief_notice.dart';
-import '../hive/hive_bits.dart' show hiveAgo, hiveEventListed, hiveEventText, roomStatus;
+import '../hive/hive_bits.dart' show roomStatus;
 import '../hive/hive_front.dart';
 import '../hive/new_room_sheet.dart';
 import '../hive/room_page.dart';
@@ -558,7 +559,6 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
     final eva = ref.watch(evaUiProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final tokens = EvaThemeTokens.resolve(eva.character, isDark: isDark, pack: eva.activePack);
@@ -592,16 +592,6 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
         ? agentCells
         : scopedModel!.cells.values.where((c) => !c.isYou).toList();
     final busyCount = focusCells.where((c) => c.busy).length;
-    final hiddenRoomIds = {
-      for (final r in allRooms)
-        if (hiveArchive.isHidden(_roomKey(r.id))) r.id,
-    };
-    final recentEvents = model.events
-        .where((e) => hiveEventListed(e) && (e.room == null || !hiddenRoomIds.contains(e.room)))
-        .toList()
-        .reversed
-        .take(8)
-        .toList();
 
     final cardFill = isDark ? const Color(0xFF0D1118) : const Color(0xFFFFFEFA);
     final cardBorder = isDark
@@ -890,20 +880,12 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
               ),
             ],
 
-            // 5) Frameless Transparent Live Activity Feed (`[icon] › [icon] headline   time`)
-            if (recentEvents.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              for (int i = 0; i < recentEvents.length; i++) ...[
-                _FramelessFeedRow(
-                  event: recentEvents[i],
-                  model: model,
-                  l10n: l10n,
-                  now: now,
-                  pal: pal,
-                  onTap: recentEvents[i].room == null ? null : () => _openRoom(recentEvents[i].room!),
-                ),
-              ],
-            ],
+            // 5) EVA Matisse Fluorescent Typographic Wall (replaces cross-room live chat feed)
+            const SizedBox(height: 10),
+            _EvaFluorescentWordWall(
+              isDark: isDark,
+              enableMotion: eva.effectiveEnableMotion,
+            ),
           ],
         ),
       ),
@@ -1244,75 +1226,277 @@ class _Unit03RoomCard extends StatelessWidget {
   }
 }
 
-class _FramelessFeedRow extends StatelessWidget {
-  const _FramelessFeedRow({
-    required this.event,
-    required this.model,
-    required this.l10n,
-    required this.now,
-    required this.pal,
-    this.onTap,
+/// EVA Matisse EB high-density horizontal + vertical interlocking typographic wall
+/// with staggered subtle fluorescent breathing glow.
+class _EvaFluorescentWordWall extends StatefulWidget {
+  const _EvaFluorescentWordWall({
+    required this.isDark,
+    required this.enableMotion,
   });
 
-  final HiveEvent event;
-  final HiveModel model;
-  final L10n l10n;
-  final int now;
-  final EvaHivePalette pal;
-  final VoidCallback? onTap;
+  final bool isDark;
+  final bool enableMotion;
 
   @override
-  Widget build(BuildContext context) {
-    final fromCell = model.who(event.from);
-    final toId = event.to.isNotEmpty ? event.to.first : null;
-    final toCell = toId == null ? null : model.who(toId);
-    final text = hiveEventText(l10n, event);
-    final timeStr = hiveAgo(l10n, event.time, now);
+  State<_EvaFluorescentWordWall> createState() => _EvaFluorescentWordWallState();
+}
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            _miniIcon(model.brandOf(fromCell) ?? fromCell?.agent ?? event.from),
-            if (toCell != null) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Icon(Icons.chevron_right_rounded, size: 13, color: pal.textMuted),
-              ),
-              _miniIcon(model.brandOf(toCell) ?? toCell.agent),
-            ],
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text(
-                text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.8, height: 1.35, color: pal.textPrimary),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              timeStr,
-              style: TextStyle(fontSize: 11.2, color: pal.textMuted),
-            ),
-          ],
-        ),
-      ),
+class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 5200),
+  );
+  bool _appActive = true;
+  bool _tickerEnabled = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.enableMotion) unawaited(_ctrl.repeat());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    _syncTicker();
+  }
+
+  @override
+  void didUpdateWidget(covariant _EvaFluorescentWordWall oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncTicker();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appActive = state == AppLifecycleState.resumed;
+    _syncTicker();
+  }
+
+  void _syncTicker() {
+    final run = widget.enableMotion && _appActive && _tickerEnabled;
+    if (run) {
+      if (!_ctrl.isAnimating) unawaited(_ctrl.repeat());
+    } else if (_ctrl.isAnimating) {
+      _ctrl.stop(canceled: false);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  double _pulse(double phase, double offset) =>
+      0.5 + 0.5 * math.sin((phase + offset) * 2 * math.pi);
+
+  TextStyle _matisse(
+    double size,
+    Color color,
+    Color glow,
+    double intensity, {
+    double height = 0.96,
+    double letterSpacing = -0.4,
+  }) {
+    final alpha = widget.isDark
+        ? (0.28 + 0.52 * intensity)
+        : (0.14 + 0.28 * intensity);
+    return TextStyle(
+      fontFamily: 'EvaMatisse',
+      fontSize: size,
+      fontWeight: FontWeight.w900,
+      height: height,
+      letterSpacing: letterSpacing,
+      color: color,
+      shadows: [
+        Shadow(color: glow.withValues(alpha: alpha), blurRadius: widget.isDark ? 10 + 8 * intensity : 6 + 4 * intensity),
+        if (widget.isDark)
+          Shadow(color: glow.withValues(alpha: alpha * 0.55), blurRadius: 22),
+      ],
     );
   }
 
-  Widget _miniIcon(String agent) {
-    if (agent == HiveCell.you) {
-      return Icon(
-        Icons.person_outline_rounded,
-        size: 18,
-        color: pal.isDark ? const Color(0xFFD0D7E4) : const Color(0xFF475569),
-      );
-    }
-    return EvaModelBrandIcon(kind: agent, size: 20, showBg: false, isDark: pal.isDark);
+  Widget _verticalStack(String text, TextStyle style) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final ch in text.split(''))
+          Text(ch, style: style),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = widget.isDark;
+    final bg = isDark ? const Color(0xFF07090E) : const Color(0xFFF6F2E9);
+    final border = isDark
+        ? const Color(0xFF39FF88).withValues(alpha: 0.20)
+        : const Color(0xFF17191E).withValues(alpha: 0.11);
+    final baseInk = isDark ? const Color(0xFFE9F2EC) : const Color(0xFF181A1F);
+    final mutedInk = isDark ? const Color(0xFFA2B3A8) : const Color(0xFF3F434A);
+    const neonGreen = Color(0xFF39FF88);
+    const neonAmber = Color(0xFFFFB32B);
+    const neonRed = Color(0xFFFF2A4B);
+    const neonCyan = Color(0xFF5CE1E6);
+
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, _) {
+          final p = widget.enableMotion ? _ctrl.value : 0.25;
+          final g1 = _pulse(p, 0.00);
+          final g2 = _pulse(p, 0.22);
+          final g3 = _pulse(p, 0.47);
+          final g4 = _pulse(p, 0.73);
+
+          return Container(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: border, width: 0.9),
+            ),
+            child: ClipRect(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  '特務機関ネルフ',
+                                  style: _matisse(25, baseInk, neonRed, g1),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'BLOOD TYPE:BLUE',
+                              style: _matisse(9.5, isDark ? neonCyan : const Color(0xFF0E7490), neonCyan, g2, letterSpacing: 0.3),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 6,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      'A.T.フィールド',
+                                      style: _matisse(20, isDark ? neonAmber : const Color(0xFFB45309), neonAmber, g2),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'MAGI SYSTEM · MELCHIOR·1 / BALTHASAR·2 / CASPER·3',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: 'JetBrainsMono',
+                                      fontSize: 8.6,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.4,
+                                      color: isDark ? neonGreen.withValues(alpha: 0.72 + 0.28 * g3) : const Color(0xFF15803D),
+                                      shadows: [
+                                        Shadow(color: neonGreen.withValues(alpha: isDark ? 0.55 * g3 : 0.22 * g3), blurRadius: 8),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      '人類補完計画',
+                                      style: _matisse(28, baseInk, neonGreen, g3, letterSpacing: -0.6),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _verticalStack(
+                              '第3新東京市',
+                              _matisse(11.5, mutedInk, neonCyan, g4, height: 1.02),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Text(
+                              '覚醒',
+                              style: _matisse(32, isDark ? neonRed : const Color(0xFFCB190F), neonRed, g4),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      'ロンギヌスの槍 · S²機関',
+                                      style: _matisse(15.5, baseInk, neonAmber, g1),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      'シンクロ率400%  //  L.C.L.  //  ディラックの海',
+                                      style: _matisse(11.5, isDark ? neonGreen : const Color(0xFF166534), neonGreen, g2, letterSpacing: 0.1),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 1,
+                    height: 148,
+                    color: (isDark ? neonGreen : const Color(0xFFCB190F)).withValues(alpha: 0.24),
+                  ),
+                  const SizedBox(width: 7),
+                  _verticalStack(
+                    '西暦2015年',
+                    _matisse(16, baseInk, neonGreen, g1, height: 0.98),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 }

@@ -193,21 +193,59 @@ class _RoomTaskListState extends State<RoomTaskList> {
   String? _open;
   bool _adding = false;
 
+  static int _rank(RoomTaskState s) => switch (s) {
+    RoomTaskState.need => 0,
+    RoomTaskState.doing => 1,
+    RoomTaskState.open => 2,
+    RoomTaskState.done => 3,
+  };
+
+  List<RoomTask> _orderedTasks(HiveRoom room) {
+    final list = room.view.tasks.values.toList();
+    list.sort((a, b) {
+      final r = _rank(a.state).compareTo(_rank(b.state));
+      if (r != 0) return r;
+      // Within active or done groups, put the most recently updated task first.
+      return b.time.compareTo(a.time);
+    });
+    return list;
+  }
+
+  String? _pickActiveId(HiveRoom room) {
+    final tasks = room.view.tasks.values;
+    final doingWithSteps = tasks.where((t) => t.state == RoomTaskState.doing && t.steps.isNotEmpty).firstOrNull;
+    if (doingWithSteps != null) return doingWithSteps.id;
+    final need = tasks.where((t) => t.state == RoomTaskState.need).firstOrNull;
+    if (need != null) return need.id;
+    final doing = tasks.where((t) => t.state == RoomTaskState.doing).firstOrNull;
+    return doing?.id;
+  }
+
   @override
   void initState() {
     super.initState();
     if (evaUiBuild) {
       // Auto-expand the active working task so steps show directly like Unit-03 (velon-07a/07b)
-      final active = widget.room.view.tasks.values
-          .where((t) => t.state == RoomTaskState.doing && t.steps.isNotEmpty)
-          .firstOrNull;
-      _open = active?.id;
+      _open = _pickActiveId(widget.room);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant RoomTaskList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!evaUiBuild) return;
+    final current = _open == null ? null : widget.room.view.tasks[_open];
+    if (current == null || current.state == RoomTaskState.done) {
+      final next = _pickActiveId(widget.room);
+      if (next != null && next != _open) {
+        _open = next;
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n, theme = Theme.of(context), room = widget.room, tasks = room.view.tasks.values.toList();
+    final l10n = context.l10n, theme = Theme.of(context), room = widget.room, tasks = _orderedTasks(room);
     final isDark = theme.brightness == Brightness.dark;
     final quiet = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return ConstrainedBox(
