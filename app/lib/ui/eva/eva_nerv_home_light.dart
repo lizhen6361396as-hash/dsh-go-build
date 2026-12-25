@@ -693,66 +693,81 @@ class _LightEntryPlugBar extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          height: 50,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFBF9F4),
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(
-              color: const Color(0xFF1F1A14).withValues(alpha: 0.11),
-              width: 0.9,
+        child: SizedBox(
+          height: 58,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(11),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF1F1A14).withValues(alpha: 0.065),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF1F1A14).withValues(alpha: 0.055),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(width: 5.5, height: 5.5, color: const Color(0xFF0F766E)),
-              const SizedBox(width: 8),
-              const Text(
-                '04',
-                style: TextStyle(
-                  fontFamily: 'EvaMatisse',
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  height: 1.0,
-                  color: Color(0xFF1C2026),
-                  fontFeatures: [FontFeature.tabularFigures()],
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.asset(
+                  'assets/eva/plates/light_btn_card.png',
+                  fit: BoxFit.fill,
+                  filterQuality: FilterQuality.high,
+                  gaplessPlayback: true,
                 ),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                '插入栓',
-                style: TextStyle(
-                  fontFamily: 'EvaMatisse',
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFF1C2026),
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'ENTRY PLUG // 插件中心',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'JetBrainsMono',
-                    fontSize: 9.2,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                    color: Color(0xFF7A766E),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 4, 34, 14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 5.5,
+                        height: 5.5,
+                        child: ColoredBox(color: Color(0xFFCB190F)),
+                      ),
+                      SizedBox(width: 8),
+                      Text(
+                        '04',
+                        style: TextStyle(
+                          fontFamily: 'EvaMatisse',
+                          fontSize: 25,
+                          fontWeight: FontWeight.w900,
+                          height: 1.0,
+                          letterSpacing: -0.6,
+                          color: Color(0xFF1C2026),
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      SizedBox(width: 9),
+                      Text(
+                        '插入栓',
+                        style: TextStyle(
+                          fontFamily: 'EvaMatisse',
+                          fontSize: 17.5,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF1C2026),
+                        ),
+                      ),
+                      SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          'PLUG // 插件與全部功能',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'JetBrainsMono',
+                            fontSize: 9.2,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
+                            color: Color(0xFF7A766E),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              const Icon(Icons.chevron_right_rounded, size: 20, color: Color(0xFF56544E)),
-            ],
+              ],
+            ),
           ),
         ),
       ),

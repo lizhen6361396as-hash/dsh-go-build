@@ -1295,204 +1295,140 @@ class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
   double _pulse(double phase, double offset) =>
       0.5 + 0.5 * math.sin((phase + offset) * 2 * math.pi);
 
-  TextStyle _matisse(
-    double size,
-    Color color,
-    Color glow,
-    double intensity, {
-    double height = 0.96,
-    double letterSpacing = -0.4,
-  }) {
-    final alpha = widget.isDark
-        ? (0.28 + 0.52 * intensity)
-        : (0.14 + 0.28 * intensity);
-    return TextStyle(
-      fontFamily: 'EvaMatisse',
-      fontSize: size,
-      fontWeight: FontWeight.w900,
-      height: height,
-      letterSpacing: letterSpacing,
-      color: color,
-      shadows: [
-        Shadow(color: glow.withValues(alpha: alpha), blurRadius: widget.isDark ? 10 + 8 * intensity : 6 + 4 * intensity),
-        if (widget.isDark)
-          Shadow(color: glow.withValues(alpha: alpha * 0.55), blurRadius: 22),
-      ],
-    );
-  }
-
-  Widget _verticalStack(String text, TextStyle style) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final ch in text.split(''))
-          Text(ch, style: style),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = widget.isDark;
-    final bg = isDark ? const Color(0xFF07090E) : const Color(0xFFF6F2E9);
-    final border = isDark
-        ? const Color(0xFF39FF88).withValues(alpha: 0.20)
-        : const Color(0xFF17191E).withValues(alpha: 0.11);
-    final baseInk = isDark ? const Color(0xFFE9F2EC) : const Color(0xFF181A1F);
-    final mutedInk = isDark ? const Color(0xFFA2B3A8) : const Color(0xFF3F434A);
-    const neonGreen = Color(0xFF39FF88);
-    const neonAmber = Color(0xFFFFB32B);
-    const neonRed = Color(0xFFFF2A4B);
-    const neonCyan = Color(0xFF5CE1E6);
+    const crimson = Color(0xFFCB190F);
+    final brightRed = isDark ? const Color(0xFFE0281E) : const Color(0xFFB9160E);
+    final mutedRed = isDark
+        ? const Color(0xFFC82820).withValues(alpha: 0.78)
+        : const Color(0xFF9E1810).withValues(alpha: 0.75);
 
     return RepaintBoundary(
       child: AnimatedBuilder(
         animation: _ctrl,
         builder: (context, _) {
-          final p = widget.enableMotion ? _ctrl.value : 0.25;
-          final g1 = _pulse(p, 0.00);
-          final g2 = _pulse(p, 0.22);
-          final g3 = _pulse(p, 0.47);
-          final g4 = _pulse(p, 0.73);
+          final p = widget.enableMotion ? _ctrl.value : 0.35;
+          final glow = _pulse(p, 0.0);
+          final glowAlpha = isDark ? (0.28 + 0.44 * glow) : (0.08 + 0.14 * glow);
+          final blur = isDark ? (10.0 + 10.0 * glow) : (4.0 + 3.0 * glow);
 
           return Container(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
             decoration: BoxDecoration(
-              color: bg,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: border, width: 0.9),
+              gradient: isDark
+                  ? RadialGradient(
+                      center: Alignment.center,
+                      radius: 0.92,
+                      colors: [
+                        crimson.withValues(alpha: 0.16 + 0.08 * glow),
+                        const Color(0xFF07080B),
+                      ],
+                    )
+                  : RadialGradient(
+                      center: Alignment.center,
+                      radius: 0.95,
+                      colors: [
+                        crimson.withValues(alpha: 0.06 + 0.03 * glow),
+                        const Color(0xFFF6F2E9),
+                      ],
+                    ),
+              border: Border.all(
+                color: crimson.withValues(alpha: isDark ? 0.28 : 0.18),
+                width: 0.9,
+              ),
             ),
-            child: ClipRect(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  '特務機関ネルフ',
-                                  style: _matisse(25, baseInk, neonRed, g1),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'BLOOD TYPE:BLUE',
-                              style: _matisse(9.5, isDark ? neonCyan : const Color(0xFF0E7490), neonCyan, g2, letterSpacing: 0.3),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 5),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              flex: 6,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      'A.T.フィールド',
-                                      style: _matisse(20, isDark ? neonAmber : const Color(0xFFB45309), neonAmber, g2),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    'MAGI SYSTEM · MELCHIOR·1 / BALTHASAR·2 / CASPER·3',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: 'JetBrainsMono',
-                                      fontSize: 8.6,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.4,
-                                      color: isDark ? neonGreen.withValues(alpha: 0.72 + 0.28 * g3) : const Color(0xFF15803D),
-                                      shadows: [
-                                        Shadow(color: neonGreen.withValues(alpha: isDark ? 0.55 * g3 : 0.22 * g3), blurRadius: 8),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      '人類補完計画',
-                                      style: _matisse(28, baseInk, neonGreen, g3, letterSpacing: -0.6),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            _verticalStack(
-                              '第3新東京市',
-                              _matisse(11.5, mutedInk, neonCyan, g4, height: 1.02),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Text(
-                              '覚醒',
-                              style: _matisse(32, isDark ? neonRed : const Color(0xFFCB190F), neonRed, g4),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      'ロンギヌスの槍 · S²機関',
-                                      style: _matisse(15.5, baseInk, neonAmber, g1),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      'シンクロ率400%  //  L.C.L.  //  ディラックの海',
-                                      style: _matisse(11.5, isDark ? neonGreen : const Color(0xFF166534), neonGreen, g2, letterSpacing: 0.1),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 58,
+                  height: 58,
+                  child: Image.asset(
+                    'assets/eva/nerv-emblem.png',
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.medium,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  "GOD'S IN HIS HEAVEN. ALL'S RIGHT WITH THE WORLD.",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'JetBrainsMono',
+                    fontSize: 7.8,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.9,
+                    color: mutedRed,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                LayoutBuilder(
+                  builder: (_, c) => EvaHazardStripe(
+                    width: c.maxWidth,
+                    height: 7,
+                    color: crimson.withValues(alpha: isDark ? 0.85 : 0.72),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'NERV ONLY',
+                    style: TextStyle(
+                      fontFamily: 'EvaMatisse',
+                      fontSize: 34,
+                      fontWeight: FontWeight.w900,
+                      height: 1.0,
+                      letterSpacing: 2.2,
+                      color: brightRed,
+                      shadows: [
+                        Shadow(color: crimson.withValues(alpha: glowAlpha), blurRadius: blur),
+                        if (isDark)
+                          Shadow(color: crimson.withValues(alpha: glowAlpha * 0.5), blurRadius: blur * 2.1),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    width: 1,
-                    height: 148,
-                    color: (isDark ? neonGreen : const Color(0xFFCB190F)).withValues(alpha: 0.24),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'AUTHORIZED PERSONNEL ONLY',
+                  style: TextStyle(
+                    fontFamily: 'JetBrainsMono',
+                    fontSize: 9.2,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.6,
+                    color: mutedRed,
                   ),
-                  const SizedBox(width: 7),
-                  _verticalStack(
-                    '西暦2015年',
-                    _matisse(16, baseInk, neonGreen, g1, height: 0.98),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '關係以外使用禁止',
+                  style: TextStyle(
+                    fontFamily: 'EvaMatisse',
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 2.0,
+                    color: brightRed,
+                    shadows: [
+                      Shadow(color: crimson.withValues(alpha: glowAlpha * 0.85), blurRadius: blur * 0.8),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 8),
+                Icon(Icons.arrow_drop_down_rounded, size: 22, color: brightRed),
+                const SizedBox(height: 8),
+                LayoutBuilder(
+                  builder: (_, c) => EvaHazardStripe(
+                    width: c.maxWidth,
+                    height: 7,
+                    color: crimson.withValues(alpha: isDark ? 0.85 : 0.72),
+                  ),
+                ),
+              ],
             ),
           );
         },

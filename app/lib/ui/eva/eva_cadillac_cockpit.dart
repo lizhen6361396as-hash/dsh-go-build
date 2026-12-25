@@ -452,7 +452,13 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
                       ],
                     ),
                     const SizedBox(height: 9),
-                    _CockpitEntryPlugKey(onTap: widget.onOpenPlugins),
+                    _CockpitActionKey(
+                      number: '04',
+                      title: '插入栓',
+                      subtitle: 'ENTRY PLUG // 插件中心與全部功能',
+                      numberColor: const Color(0xFFF6F7FA),
+                      onTap: widget.onOpenPlugins,
+                    ),
                   ],
                 ),
               ),
@@ -677,117 +683,6 @@ class _CockpitCompactSplitKey extends StatelessWidget {
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CockpitEntryPlugKey extends StatelessWidget {
-  const _CockpitEntryPlugKey({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    const accent = Color(0xFF4ADE80);
-    return Pressable(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          height: 56,
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF131924), Color(0xFF0A0E16)],
-            ),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: const Color(0xFF7DD3FC).withValues(alpha: 0.22),
-              width: 0.9,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.45),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 3.5,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: accent,
-                  borderRadius: BorderRadius.circular(2),
-                  boxShadow: [
-                    BoxShadow(color: accent.withValues(alpha: 0.65), blurRadius: 8),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Text(
-                '04',
-                style: TextStyle(
-                  fontFamily: 'EvaMatisse',
-                  fontSize: 23,
-                  fontWeight: FontWeight.w900,
-                  height: 1.0,
-                  color: Color(0xFFF6F7FA),
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      '插入栓',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'EvaMatisse',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFFF3F4F6),
-                      ),
-                    ),
-                    SizedBox(height: 1),
-                    Text(
-                      'ENTRY PLUG // 插件中心',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'JetBrainsMono',
-                        fontSize: 8.6,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.55,
-                        color: Color(0xFF8893A8),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                width: 5,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
-                  boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.7), blurRadius: 5)],
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(Icons.chevron_right_rounded, size: 22, color: accent),
             ],
           ),
         ),
