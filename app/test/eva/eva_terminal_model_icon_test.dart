@@ -37,6 +37,9 @@ void main() {
       expect(icon('/gemini-4-neon'), 'assets/eva/icons/gemini.png');
       expect(icon('acp:agy|gemini-4-neon'), 'assets/eva/icons/gemini.png');
       expect(icon('dsh:opencode-go:claude-sonnet-4'), 'assets/eva/icons/claude.png');
+      // 前缀是 provider / agent：不能把前缀里的品牌当成最终模型。
+      expect(icon('openai:claude-3'), 'assets/eva/icons/claude.png');
+      expect(icon('acp:codex|gemini'), 'assets/eva/icons/gemini.png');
       expect(evaInboxIconKind('  Gemini 4 Neon '), 'Gemini 4 Neon');
       expect(evaInboxIconKind(null), '');
     });
@@ -44,6 +47,9 @@ void main() {
     test('unknown models never borrow relay or agent icons', () {
       expect(EvaModelBrandIcon.assetForModelName('opencode-go/nova', isDark: false), isNull);
       expect(EvaModelBrandIcon.assetForModelName('acp:agy', isDark: false), isNull);
+      expect(EvaModelBrandIcon.assetForModelName('openai:unknown', isDark: false), isNull);
+      expect(EvaModelBrandIcon.assetForModelName('acp:codex|unknown-model', isDark: false), isNull);
+      expect(EvaModelBrandIcon.assetForModelName('openai:', isDark: false), isNull);
       expect(EvaModelBrandIcon.assetForModelName('', isDark: false), isNull);
       expect(EvaModelBrandIcon.assetForModelName('llama-3', isDark: false), isNull);
       // 非终端入口（agent 选择页等）的品牌图标规则保持不变。

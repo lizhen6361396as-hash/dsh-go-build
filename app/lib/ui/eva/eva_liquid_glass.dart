@@ -252,17 +252,16 @@ class EvaModelBrandIcon extends StatelessWidget {
   static String? assetForModelName(String raw, {required bool isDark}) {
     var k = raw.trim().toLowerCase();
     if (k.isEmpty) return null;
-    final slash = k.lastIndexOf('/');
-    if (slash >= 0 && slash < k.length - 1) k = k.substring(slash + 1);
-    final byModel = _modelAsset(k, isDark: isDark);
-    if (byModel != null) return byModel;
-    for (final separator in const ['|', '·', ':']) {
+    // 先取尾部模型名，再匹配：前缀只算 provider / relay / agent，绝不拿整串认品牌——
+    // `openai:claude-3` 的 openai、`acp:codex|gemini` 的 codex、`openai:unknown` 的
+    // openai 都不能被误认成最终模型。
+    var cut = -1;
+    for (final separator in const ['|', '·', ':', '/']) {
       final at = k.lastIndexOf(separator);
-      if (at < 0 || at >= k.length - 1) continue;
-      final byTail = _modelAsset(k.substring(at + 1), isDark: isDark);
-      if (byTail != null) return byTail;
+      if (at > cut) cut = at;
     }
-    return null;
+    if (cut >= 0) k = k.substring(cut + 1);
+    return _modelAsset(k, isDark: isDark);
   }
 
   /// What names the model: after `|` for `acp:agy|<model>`, after `·` for `<relay> · <model>`,
