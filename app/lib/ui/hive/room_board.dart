@@ -81,6 +81,15 @@ class _RoomBoardState extends State<RoomBoard> {
   late bool _folded = widget.folded;
 
   @override
+  void didUpdateWidget(covariant RoomBoard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Unfold automatically when new tasks arrive so newly added work is visible immediately.
+    if (_folded && widget.room.view.tasks.length > oldWidget.room.view.tasks.length) {
+      _folded = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n, theme = Theme.of(context), room = widget.room, tasks = room.view.tasks.values.toList();
     if (tasks.isEmpty) return const SizedBox.shrink();
@@ -233,11 +242,19 @@ class _RoomTaskListState extends State<RoomTaskList> {
   void _revealAdded(HiveRoom? previous) {
     final tasks = widget.room.view.tasks;
     if (identical(previous?.view.tasks, tasks)) return;
-    final last = tasks.values.lastOrNull;
-    if (last == null || last.by != roomYou || last.state == RoomTaskState.done) return;
-    if (previous == null && last.state != RoomTaskState.open) return;
-    if (previous != null && previous.view.tasks.containsKey(last.id)) return;
-    _addedId = last.id;
+    final RoomTask? target;
+    if (previous == null) {
+      final last = tasks.values.lastOrNull;
+      if (last == null || last.by != roomYou || last.state == RoomTaskState.done) return;
+      target = last;
+    } else {
+      final added = tasks.values.where(
+        (task) => !previous.view.tasks.containsKey(task.id) && task.state != RoomTaskState.done,
+      );
+      target = added.lastOrNull;
+    }
+    if (target == null) return;
+    _addedId = target.id;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final row = _addedRow.currentContext;
       if (row != null) unawaited(Scrollable.ensureVisible(row, alignment: 0.5));
