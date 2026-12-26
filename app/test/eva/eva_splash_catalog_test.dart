@@ -62,11 +62,12 @@ void main() {
   group('EvaSplashCatalog', () {
     const remote = '{"version":1,"items":[{"id":"remote","title":"远端","urls":["https://a.example/x.gif"]}]}';
     const bundled = '{"version":1,"items":[{"id":"bundled","title":"内置","asset":"assets/eva/a.gif"}]}';
+    const json = {'content-type': 'application/json; charset=utf-8'};
 
     test('uses the remote feed when it answers', () async {
       final catalog = EvaSplashCatalog(
         feeds: [Uri.parse('https://feed.example/eva-splash.json')],
-        clientFactory: () => MockClient((_) async => http.Response(remote, 200)),
+        clientFactory: () => MockClient((_) async => http.Response(remote, 200, headers: json)),
         bundle: _Bundle(bundled),
       );
       final list = await catalog.load();
@@ -83,7 +84,7 @@ void main() {
 
       final empty = EvaSplashCatalog(
         feeds: [Uri.parse('https://feed.example/eva-splash.json')],
-        clientFactory: () => MockClient((_) async => http.Response('{"version":1,"items":[]}', 200)),
+        clientFactory: () => MockClient((_) async => http.Response('{"version":1,"items":[]}', 200, headers: json)),
         bundle: _Bundle(bundled),
       );
       expect((await empty.load()).single.id, 'bundled');
