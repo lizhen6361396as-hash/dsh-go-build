@@ -136,6 +136,7 @@ void main() {
       ),
     );
     await tester.pump();
+    expect(find.byType(RoomTaskList), findsNothing);
     const agentTaskTitle = '代理新增的子任务';
     final agentAdded = RoomRecord.fromJson({
       'id': '102.pc.102',
@@ -146,7 +147,11 @@ void main() {
     }, host: () => 'pc')!;
     sources.first.view.rooms['r9']!.know(agentAdded);
     board.value = HiveModel.of(sources);
-    await tester.pumpAndSettle();
+    // The live task indicator repeats. Advance the reveal, not the entire ticker tree.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(tester.widget<RoomTaskList>(find.byType(RoomTaskList)).initialTask, 't5');
     expect(find.text(agentTaskTitle).hitTestable(), findsOneWidget);
   }, skip: !evaUiBuild);
 }
