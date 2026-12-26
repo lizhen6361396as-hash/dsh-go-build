@@ -26,6 +26,7 @@
     <string name="overlay_manual_expand">放大并接手</string>
     <string name="overlay_handoff_hint_expand">应用仍在后台屏，可放大后直接操作，也可切到主屏接手。</string>
     <string name="overlay_manual_shrink">缩回</string>
+    <string name="overlay_manual_resume">继续</string>
     <string name="overlay_manual_active">手动操作中 · 缩回可回到任务控件</string>
     <string name="overlay_manual_unavailable">暂时没有可操作画面。若是受保护页面，请在主屏接手。</string>
     <string name="overlay_manual_unconfirmed">未确认操作结果，请先核对新画面。</string>

@@ -172,11 +172,25 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
     private val previewOwner = Any()
     private var previewTaskId: Long? = null
     private var previewPill: OverlayCapsule? = null
+    /** Preserves the last verified non-secure bitmap across manual expand/shrink while the paused display is static. */
+    private var heldPreviewTaskId: Long? = null
+    private var heldPreviewBitmap: android.graphics.Bitmap? = null
+    private var unavailableStreak = 0
     @Volatile private var destroying = false
     private val previewDecoder = OverlayPreviewDecoder { bitmap ->
         val w = screen?.takeIf { previewToScreen && !destroying }
         if (w == null) bitmap?.recycle()
-        else w.showFrame(bitmap, if (bitmap == null) s(R.string.overlay_preview_unavailable) else null)
+        else {
+            if (bitmap != null) {
+                unavailableStreak = 0
+                setHeldPreview(previewTaskId, bitmap)
+                w.showFrame(bitmap, null)
+            } else {
+                val held = heldPreviewBitmap?.takeIf { heldPreviewTaskId == previewTaskId && !it.isRecycled }
+                if (held != null) w.showFrame(held, null)
+                else w.showFrame(null, s(R.string.overlay_preview_unavailable))
+            }
+        }
     }
     private var confirmCard: Card? = null
     private var handoffCard: Card? = null
@@ -682,20 +696,48 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
         control.preview.addConsumer(previewOwner, taskId, BackgroundPreview.ConsumerKind.OVERLAY) { frame ->
             if (destroying || previewTaskId != taskId || previewPill !== p) return@addConsumer
             when (frame["state"]) {
-                "frame" -> (frame["imageBytes"] as? ByteArray)?.let(previewDecoder::offer)
-                else -> {
+                "frame" -> {
+                    unavailableStreak = 0
+                    (frame["imageBytes"] as? ByteArray)?.let(previewDecoder::offer)
+                }
+                "protected", "inUse", "off" -> {
                     previewDecoder.clear()
+                    setHeldPreview(null, null)
+                    unavailableStreak = 0
                     val label = when (frame["state"]) {
                         "off" -> null
                         "inUse" -> s(R.string.overlay_preview_in_use)
-                        "protected" -> s(R.string.overlay_preview_protected)
-                        "waiting" -> s(R.string.overlay_preview_waiting)
-                        else -> s(R.string.overlay_preview_unavailable)
+                        else -> s(R.string.overlay_preview_protected)
                     }
                     if (previewToScreen) screen?.showFrame(null, label ?: s(R.string.overlay_preview_waiting))
                 }
+                "waiting" -> {
+                    previewDecoder.clear()
+                    val held = heldPreviewBitmap?.takeIf { heldPreviewTaskId == taskId && !it.isRecycled }
+                    if (previewToScreen) {
+                        if (held != null) screen?.showFrame(held, null)
+                        else screen?.showFrame(null, s(R.string.overlay_preview_waiting))
+                    }
+                }
+                else -> {
+                    previewDecoder.clear()
+                    unavailableStreak++
+                    val held = heldPreviewBitmap?.takeIf { heldPreviewTaskId == taskId && !it.isRecycled }
+                    if (previewToScreen) {
+                        if (held != null && unavailableStreak < 3) screen?.showFrame(held, null)
+                        else {
+                            setHeldPreview(null, null)
+                            screen?.showFrame(null, s(R.string.overlay_preview_unavailable))
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private fun setHeldPreview(taskId: Long?, bitmap: android.graphics.Bitmap?) {
+        heldPreviewTaskId = taskId
+        heldPreviewBitmap = bitmap
     }
 
     private fun clearPreview() {
@@ -745,6 +787,8 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
             }
         } else if (!want && w != null) {
             screen = null
+            setHeldPreview(null, null)
+            unavailableStreak = 0
             w.remove(animated = animationsOn())
             return true
         }
@@ -778,9 +822,12 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
             return
         }
         lateinit var window: ManualBackgroundWindow
-        window = ManualBackgroundWindow(host.uiContext(), host, islandColors(), session) {
+        val resumeAction: (() -> Unit)? = if (card == null) ({
+            if (manualWindow === window) closeManual(resume = true)
+        }) else null
+        window = ManualBackgroundWindow(host.uiContext(), host, islandColors(), session, {
             if (manualWindow === window) closeManual()
-        }
+        }, resumeAction)
         manualWindow = window
         syncWindows()
         if (!window.show(safeArea())) {
@@ -789,11 +836,25 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
         }
     }
 
-    private fun closeManual() {
+    private fun closeManual(resume: Boolean = false) {
         val window = manualWindow ?: return
+        val handoff = window.capturePreviewBitmap()
+        val taskId = PhoneControl.peek()?.liveTask()?.id
+        if (handoff != null && taskId != null) {
+            unavailableStreak = 0
+            setHeldPreview(taskId, handoff)
+        } else if (window.frameCleared) {
+            setHeldPreview(null, null)
+        }
         manualWindow = null
         window.close()
         syncWindows()
+        if (screen != null && !captureHidden && heldPreviewBitmap != null && heldPreviewTaskId == taskId) {
+            screen?.showFrame(heldPreviewBitmap, null)
+        }
+        if (resume && statusOwnership.controls?.isPaused() == true) {
+            togglePause()
+        }
     }
 
     private fun syncManualVisibility() {

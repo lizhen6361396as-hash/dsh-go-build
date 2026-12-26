@@ -26,6 +26,7 @@
     <string name="overlay_manual_expand">Expand and take over</string>
     <string name="overlay_handoff_hint_expand">The app stays on the background screen. Expand to use it there, or take over on the main screen.</string>
     <string name="overlay_manual_shrink">Shrink</string>
+    <string name="overlay_manual_resume">Resume</string>
     <string name="overlay_manual_active">Manual control · Shrink to return to the controls</string>
     <string name="overlay_manual_unavailable">No interactive frame. For protected screens, take over on the main screen.</string>
     <string name="overlay_manual_unconfirmed">Action not confirmed. Check the next frame before trying again.</string>
