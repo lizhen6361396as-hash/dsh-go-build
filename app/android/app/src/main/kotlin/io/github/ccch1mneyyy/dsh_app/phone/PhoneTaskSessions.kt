@@ -544,6 +544,22 @@ class PhoneTaskSessions(
                 }
                 prepareBackground(task, owner)?.let { return refusalOutput(it, admission) }
                 if (remainingMs(admission) <= 0) return deadlineOutput(admission)
+                // When background capacity is full (e.g. default limit=1), evict the oldest idle parked
+                // screen from already-finished tasks so a new task is never blocked by finished residue.
+                val triedParked = hashSetOf<Long>()
+                while (true) {
+                    val victim = synchronized(lock) {
+                        if (!live(admission) || blocked(task) || !task.tasks.isCurrent(owner)) return stopped(admission)
+                        val limit = backgroundCapacity()
+                        if (!needsBackgroundSlot(task, call.screens) || limit <= 0 || heldSlotCount() < limit) null
+                        else parked.values
+                            .filter { !it.releasing && it.taskId !in triedParked }
+                            .minByOrNull { it.idleSince }
+                            ?.also { triedParked += it.taskId }
+                    } ?: break
+                    releaseParked(victim)
+                    if (remainingMs(admission) <= 0) return deadlineOutput(admission)
+                }
             }
             val failure = awaitResources(admission, call)
             if (failure != null) return refusalOutput(failure, admission)

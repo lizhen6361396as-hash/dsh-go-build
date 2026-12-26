@@ -298,6 +298,25 @@ class PhoneBackgroundCapacityTest {
         }
     }
 
+    @Test fun idleParkedScreenFromAnotherSessionIsEvictedWhenCapacityIsFull() {
+        Fixture(park = { true }).use { f ->
+            // Default capacity is 1: once session A finishes and parks its screen, session B must
+            // automatically evict A's idle parked residue instead of blocking for 30s and failing.
+            val releases = mutableListOf<Long>()
+            f.cleanup = { releases += it }
+            assertFalse(f.open("A").isError)
+            val firstId = checkNotNull(f.task("A").tasks.activeOwner()).taskId
+            f.end("A")
+            assertEquals(1, f.sessions.backgroundHeldSlots())
+            assertNotNull(f.sessions.parkedDisplay(firstId))
+
+            assertFalse(f.open("B", f.b).isError)
+            assertEquals(listOf(firstId), releases)
+            assertNull(f.sessions.parkedDisplay(firstId))
+            assertEquals(1, f.sessions.backgroundHeldSlots())
+        }
+    }
+
     @Test fun unconfirmedReleaseBlocksDispatchUntilANewRequestCanCleanUp() {
         Fixture(park = { true }).use { f ->
             assertFalse(f.open("A").isError)
