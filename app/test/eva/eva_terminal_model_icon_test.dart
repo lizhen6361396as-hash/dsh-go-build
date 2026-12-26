@@ -64,7 +64,7 @@ void main() {
       expect(evaDshSessionModel(_dsh(const {'modelId': 'glm-4.6'})), 'glm-4.6');
     });
 
-    test('live agent without a model uses the same session or backend cache', () {
+    test('live agent without a model uses only the same session cache', () {
       expect(evaLiveAgentModel(_live(model: 'Gemini 4 Neon'), const []), 'Gemini 4 Neon');
       expect(
         evaLiveAgentModel(_live(), [
@@ -73,12 +73,13 @@ void main() {
         ]),
         'claude-sonnet-4',
       );
+      // 不同 session 即使同 backend 也可能是别的模型，不能顶替。
       expect(
         evaLiveAgentModel(_live(), [
           _cached('old', 'gpt-5', at: DateTime(2026, 1, 1)),
           _cached('new', 'gemini-4-neon', at: DateTime(2026, 1, 2)),
         ]),
-        'gemini-4-neon',
+        isNull,
       );
       expect(evaLiveAgentModel(_live(), [_cached('s1', 'gpt-5', backend: 'acp:claude')]), isNull);
       expect(evaLiveAgentModel(_live(), const []), isNull);

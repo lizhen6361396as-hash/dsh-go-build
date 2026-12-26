@@ -71,25 +71,18 @@ String evaDshSessionModel(SessionSummary session) => [
   session.raw['agentModel'],
 ].whereType<String>().map((value) => value.trim()).firstWhere((value) => value.isNotEmpty, orElse: () => '');
 
-/// 外部 agent 的 live 会话没带模型时，用同一 session（优先）或同一 backend 最近一条
-/// 本地缓存会话的模型补上；都没有就返回 null，图标走通用星标，绝不借用 agent 的图标。
+/// 外部 agent 的 live 会话没带模型时，只用同一 session（同 backend + sessionId）的
+/// 本地缓存模型补上；不同会话可能完全是别的模型，不拿同 backend 其它会话的模型顶替。
+/// 没有就返回 null，图标走通用星标，绝不借用 agent 的图标。
 String? evaLiveAgentModel(AgentLiveSession live, List<EvaCachedAgentSession> cached) {
   final own = live.model?.trim();
   if (own != null && own.isNotEmpty) return own;
-  String? byBackend;
-  DateTime? newest;
   for (final c in cached) {
-    if (c.backendId != live.backendId) continue;
+    if (c.backendId != live.backendId || c.session.id != live.sessionId) continue;
     final model = c.session.model?.trim();
-    if (model == null || model.isEmpty) continue;
-    if (c.session.id == live.sessionId) return model;
-    final at = c.session.updatedAt;
-    if (byBackend == null || (at != null && (newest == null || at.isAfter(newest)))) {
-      byBackend = model;
-      newest = at;
-    }
+    if (model != null && model.isNotEmpty) return model;
   }
-  return byBackend;
+  return null;
 }
 
 
