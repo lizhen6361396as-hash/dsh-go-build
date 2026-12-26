@@ -171,6 +171,7 @@ class BackgroundControl private constructor(context: Context) {
             record.driver to withdrawPreviewTarget(record.driver)
         }
         if (changed) onPreviewChanged()
+        notifyChanged()
         return driver.handoffToMain(allowed)
     }
 
@@ -775,6 +776,14 @@ class BackgroundControl private constructor(context: Context) {
     /** An outstanding receipt keeps the original sealed screen available for cleanup retry. */
     fun endTask(expectedTaskId: Long? = null) {
         check(releaseTaskScreens(expectedTaskId)) { "Task screen release is unconfirmed" }
+    }
+
+    /** Only the original already-sealed resource is eligible, never an active driver or all slots. */
+    internal fun forceEndTask(expectedTaskId: Long) {
+        val original = taskResource.cleanupCandidates().singleOrNull { it.owner.taskId == expectedTaskId }
+            ?: error("Original task screen unavailable")
+        check(taskResource.releaseSealed(listOf(original)) { it.release(force = true) }) { "Task screen release is unconfirmed" }
+        notifyChanged()
     }
 
     private fun releaseTaskScreens(expectedTaskId: Long?): Boolean {

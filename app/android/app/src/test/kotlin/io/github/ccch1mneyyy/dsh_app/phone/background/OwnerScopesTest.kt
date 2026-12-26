@@ -10,6 +10,28 @@ class OwnerScopesTest {
     private fun record(entry: OwnerScopes.Entry<Any, String>) =
         (entry as OwnerScopes.Entry.Acquired<Any, String>).record
 
+    @Test fun forcedReleaseIsOnlyARetryOnTheSameClosingTaskCore() {
+        val table = OwnerScopes<Any, String>()
+        fun force(owner: String) = table.enter(owner, false, false, true, forceRelease = true) { error("must not create") }
+        assertTrue(force("unknown") is OwnerScopes.Entry.Refused)
+        val probe = record(enter(table, "probe", maintenance = true))
+        table.leave(probe)
+        table.leave(record(enter(table, "probe", release = true)))
+        assertTrue(force("probe") is OwnerScopes.Entry.Refused)
+        table.leave(record(enter(table, "probe", release = true)), "probe done")
+        val original = record(enter(table, "task"))
+        table.leave(original)
+        assertTrue(force("task") is OwnerScopes.Entry.Refused)
+        assertFalse(original.closing)
+        val normal = record(enter(table, "task", release = true))
+        assertTrue(force("task") is OwnerScopes.Entry.Refused)
+        table.leave(normal)
+        val retry = record(force("task"))
+        assertSame(original, retry)
+        table.leave(retry, "done")
+        assertEquals("done", (force("task") as OwnerScopes.Entry.Completed).receipt)
+    }
+
     @Test fun fourthOwnerNeverConstructsAResourceAndUnknownReleaseNeverInventsReceipt() {
         val table = OwnerScopes<Any, String>()
         for (id in listOf("A", "B", "C")) table.leave(record(enter(table, id)))

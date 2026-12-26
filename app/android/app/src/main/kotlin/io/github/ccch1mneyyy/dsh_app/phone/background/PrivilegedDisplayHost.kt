@@ -14,8 +14,9 @@ internal data class HostedScope(
 }
 
 /** Only fixed completion facts survive Core retirement; never a screen, reader, or arbitrary Bundle. */
-internal data class HostedRelease(val owner: String, val neverCreated: Boolean, val target: SelfCheckTargetCompletion?) {
-    fun reply(request: Bundle): Bundle? {
+internal data class HostedRelease(val owner: String, val neverCreated: Boolean, val target: SelfCheckTargetCompletion?, val maintenance: Boolean) {
+    fun reply(request: Bundle, force: Boolean): Bundle? {
+        if (force && maintenance) return null
         if (target != null) {
             if (SelfCheckTargetRelease.parse(request.keySet()) { request.get(it) } != target.request) return null
         } else if (request.keySet() != setOf(Proto.OP, Proto.OWNER, Proto.RELEASE_RECEIPT) ||
@@ -47,6 +48,10 @@ internal class PrivilegedDisplayHost(private val context: Context) {
 
     fun handle(request: Bundle): Bundle {
         val op = request.get(Proto.OP) as? String ?: return failure("invalidArguments")
+        val force = request.containsKey(Proto.FORCE_RELEASE)
+        if (force && (op != Proto.OP_RELEASE || request.get(Proto.FORCE_RELEASE) != true ||
+            request.get(Proto.RELEASE_RECEIPT) != 1 || request.keySet() != setOf(Proto.OP, Proto.OWNER,
+                Proto.OWNER_SCOPE_VERSION, Proto.RELEASE_RECEIPT, Proto.FORCE_RELEASE))) return failure("invalidArguments")
         if (op == Proto.OP_PROBE) return legacy.handle(request).apply {
             if (get(Proto.OK) == true) { putInt(Proto.OWNER_SCOPE_VERSION, 1); putInt(Proto.SCOPE_LIMIT, 3) }
         }
@@ -76,7 +81,7 @@ internal class PrivilegedDisplayHost(private val context: Context) {
         val handoff = op == Proto.OP_HANDOFF_TO_MAIN
         if (handoff && inner.keySet() != setOf(Proto.OP, Proto.OWNER)) return failure("invalidArguments")
         val entry = scopes.enter(owner, opening && initial != null, initial?.maintenance == true,
-            op == Proto.OP_RELEASE, handoff) {
+            op == Proto.OP_RELEASE, handoff, forceRelease = force) {
             PrivilegedDisplayCore(context, trees, checkNotNull(initial))
         }
         val response = when (entry) {
@@ -86,7 +91,10 @@ internal class PrivilegedDisplayHost(private val context: Context) {
                     else putBoolean(Proto.SCOPE_ACCEPTED, false)
                 }
             }
-            is OwnerScopes.Entry.Completed -> entry.receipt.reply(inner) ?: failure("identityChanged")
+            is OwnerScopes.Entry.Completed -> {
+                inner.remove(Proto.FORCE_RELEASE)
+                entry.receipt.reply(inner, force) ?: failure("identityChanged")
+            }
             is OwnerScopes.Entry.Acquired -> {
                 var completed: HostedRelease? = null
                 try {
@@ -100,7 +108,10 @@ internal class PrivilegedDisplayHost(private val context: Context) {
                 } finally { scopes.leave(entry.record, completed) }
             }
         }
-        return response.apply { putInt(Proto.OWNER_SCOPE_VERSION, 1); putString(Proto.OWNER, owner) }
+        return response.apply {
+            putInt(Proto.OWNER_SCOPE_VERSION, 1); putString(Proto.OWNER, owner)
+            if (force && get(Proto.OK) == true) putBoolean(Proto.FORCE_RELEASE, true)
+        }
     }
 
     private fun initial(request: Bundle, owner: String): HostedScope? {

@@ -607,6 +607,7 @@ class PhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
                 }
             }
             "retryTaskCleanup" -> async(result) { taskId(call)?.let(control::retryTaskCleanup) == true }
+            "forceCleanupTask" -> async(result) { taskId(call)?.let(control::forceCleanupTask) == true }
             "resumeTask" -> result.success(taskId(call)?.let(control::resumeTask) == true)
             "pauseTask" -> result.success(taskId(call)?.let { control.pauseTask(it, call.argument<Boolean>("paused") == true) } == true)
             "finishTask" -> finishTask(call, result)

@@ -4,6 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class BackgroundDisplayPurposeTest {
+    @Test fun forceMaySkipOnlyTheEmptyTaskCheck() {
+        assertEquals(false, mayReleaseTaskDisplay(4, 4, true, false) { false })
+        assertEquals(true, mayReleaseTaskDisplay(4, 4, true, false) { true })
+        assertEquals(true, mayReleaseTaskDisplay(4, 4, true, true) { error("unreadable") })
+        for (force in listOf(false, true)) {
+            assertEquals(false, mayReleaseTaskDisplay(0, 0, true, force) { true })
+            assertEquals(false, mayReleaseTaskDisplay(4, 5, true, force) { true })
+            assertEquals(false, mayReleaseTaskDisplay(4, 4, false, force) { true })
+        }
+    }
+
     @Test fun taskSurvivesRemovalAndBothMaintenancePathsKeepTheirOriginalFlags() {
         val common = setOf("PUBLIC", "OWN_CONTENT_ONLY", "SUPPORTS_TOUCH", "TRUSTED", "OWN_FOCUS", "STEAL_TOP_FOCUS_DISABLED")
         val destroy = "DESTROY_CONTENT_ON_REMOVAL"

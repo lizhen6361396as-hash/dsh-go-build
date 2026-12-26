@@ -33,13 +33,15 @@ internal object OwnerScopeProtocol {
         response(owner, peer.execute(request(source), beforeSend))
 
     /** RELEASE of one owner's screen; true only when the service confirmed it. */
-    fun release(peer: PrivilegedChannel, owner: String, displayObserved: Boolean): Boolean {
+    fun release(peer: PrivilegedChannel, owner: String, displayObserved: Boolean, force: Boolean = false): Boolean {
         val reply = peer.execute(request(Bundle().apply {
             putString(Proto.OP, Proto.OP_RELEASE)
             putString(Proto.OWNER, owner)
             putInt(Proto.RELEASE_RECEIPT, 1)
+            if (force) putBoolean(Proto.FORCE_RELEASE, true)
         }))
         if (!matches(owner, reply) || reply.containsKey(Proto.SCOPE_ACCEPTED)) return false
+        if (!OwnerScopeReply.releaseModeMatches(force, reply.get(Proto.FORCE_RELEASE))) return false
         if (reply.get(Proto.OK) != true || reply.get(Proto.RELEASE_RECEIPT) != 1 || reply.containsKey(Proto.ERROR)) return false
         return if (reply.containsKey("neverCreated")) {
             !displayObserved && reply.get("neverCreated") == true && !reply.containsKey("released") && !reply.containsKey(Proto.TASK_SCOPE_EMPTY)

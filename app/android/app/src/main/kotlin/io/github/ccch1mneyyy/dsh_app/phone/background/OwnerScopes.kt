@@ -18,6 +18,7 @@ internal class OwnerScopes<C : Any, R : Any>(private val limit: Int = 3, private
     private var mode: Boolean? = null
 
     fun enter(owner: String, opening: Boolean, maintenance: Boolean, release: Boolean, handoff: Boolean = false,
+              forceRelease: Boolean = false,
               create: () -> C): Entry<C, R> = synchronized(lock) {
         val known = active.containsKey(owner) || completed.containsKey(owner)
         fun no(code: String) = Entry.Refused<C, R>(code, !known)
@@ -26,6 +27,8 @@ internal class OwnerScopes<C : Any, R : Any>(private val limit: Int = 3, private
         val done = completed[owner]
         if (done != null) return if (release) Entry.Completed(done) else no("identityChanged")
         var record = active[owner]
+        // Force can retry only an already sealed task, never initiate teardown or seal a probe.
+        if (forceRelease && (!release || record == null || record.maintenance || !record.closing)) return no("identityChanged")
         if (record == null) {
             if (!opening) return no("identityChanged")
             if (active.size >= limit) return no("scopeCapacity")

@@ -57,7 +57,7 @@ internal object PhonePromptUi {
         PromptChoice.CONTINUE -> R.string.phone_prompt_continue
     })
 
-    fun card(ctx: Context, p: PromptPresentation): View {
+    fun card(ctx: Context, p: PromptPresentation, openBackground: ((HandoffTakeover) -> Unit)? = null): View {
         val dark = ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val bg = if (dark) 0xFF232730.toInt() else 0xFFFBFCFF.toInt()
         val ink = if (dark) 0xFFE6E9F0.toInt() else 0xFF1E232E.toInt()
@@ -102,6 +102,15 @@ internal object PhonePromptUi {
                 GradientDrawable().apply { cornerRadius = dp(ctx, 14).toFloat(); setColor(bg); setStroke(dp(ctx, 1), ink) }, null)
         }
         p.ticket.content.takeover?.let { takeover ->
+            if (openBackground != null && p.ticket.content.cause == null) {
+                val expand = PromptButton(ctx, armedAt) { p.live }.apply {
+                    text = AppStrings.get(ctx, R.string.overlay_manual_expand)
+                    outlined(this)
+                    setOnClickListener { openBackground(takeover) }
+                }
+                content.addView(expand, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 8) })
+            }
             content.addView(takeOverButton(ctx, p, takeover, armedAt, main, ::outlined), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 8) })
         }

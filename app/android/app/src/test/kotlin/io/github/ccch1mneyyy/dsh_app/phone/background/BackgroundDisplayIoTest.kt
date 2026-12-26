@@ -34,6 +34,30 @@ class BackgroundDisplayIoTest {
         } finally { answer.countDown(); join(agent) }
     }
 
+    @Test fun manualInputDrainsOnTheOriginalPeerBeforeCleanup() {
+        val scope = BackgroundDisplayIo<Any>(); val peer = Any()
+        scope.call { scope.startResource(peer, { send -> send(); Unit }) { true } }
+        val entered = CountDownLatch(1); val answer = CountDownLatch(1)
+        val replied = AtomicBoolean(); val released = AtomicBoolean()
+        val manual = Thread {
+            scope.call(localOverlay = true) {
+                scope.checkDispatch(); entered.countDown(); await(answer); replied.set(true)
+            }
+        }.apply { start() }
+        await(entered)
+        assertNull(scope.tryPreview { 1 })
+        val cleanup = Thread {
+            released.set(scope.release { it === peer && replied.get() })
+        }.apply { start() }
+        try {
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (!scope.previewClosed() && System.nanoTime() < until) Thread.yield()
+            assertTrue(scope.previewClosed())
+            assertFalse(released.get())
+        } finally { answer.countDown(); join(manual); join(cleanup) }
+        assertTrue(released.get())
+    }
+
     @Test fun strictCleanupWaitsForTheSamePhysicalPreviewReply() {
         val scope = BackgroundDisplayIo<Any>(); val peer = Any()
         scope.call { scope.startResource(peer, { beforeSend -> beforeSend(); Unit }) { true } }

@@ -149,6 +149,37 @@ class PhoneTasksPauseTest {
         }
     }
 
+    @Test fun manualInputWaitsForDispatchButNotForAParkedCall() {
+        val parked = CountDownLatch(1)
+        val t = PhoneTasks(clock = {
+            if (Thread.currentThread().name == "manual-pause-waiter") parked.countDown()
+            now
+        })
+        val owner = (t.begin() as PhoneTasks.Begin.Go).owner
+        assertFalse(t.pausedForManualInput)
+        t.callStarted()
+        t.setPaused(true)
+        assertFalse(t.pausedForManualInput)
+        val waiter = Thread({ t.awaitResumeForCall(WAIT_MS) }, "manual-pause-waiter")
+        waiter.start()
+        try {
+            assertTrue(parked.await(5, TimeUnit.SECONDS))
+            assertTrue(t.pausedForManualInput)
+            assertEquals(1, t.callsInFlight)
+            t.callStarted()
+            assertFalse(t.pausedForManualInput)
+            t.callEnded(owner)
+            assertTrue(t.pausedForManualInput)
+        } finally {
+            t.setPaused(false)
+            waiter.join(5000)
+            t.callEnded(owner)
+        }
+        assertFalse(t.pausedForManualInput)
+        t.setPaused(true)
+        assertTrue(t.pausedForManualInput)
+    }
+
     @Test fun anUnpausedIdleTaskStillEnds() {
         val t = tasks()
         t.begin()

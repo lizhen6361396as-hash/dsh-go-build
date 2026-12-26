@@ -764,6 +764,7 @@ class PhoneOverlayPrefs {
     this.autoCollapse = defaultAutoCollapse,
     this.edgeGlow = defaultEdgeGlow,
     this.systemIsland = defaultSystemIsland,
+    this.keepScreenOn = defaultKeepScreenOn,
   });
 
   factory PhoneOverlayPrefs.fromMap(Map<Object?, Object?> m) => PhoneOverlayPrefs(
@@ -771,6 +772,7 @@ class PhoneOverlayPrefs {
     autoCollapse: _maybeFlag(m['autoCollapse']) ?? defaultAutoCollapse,
     edgeGlow: _maybeFlag(m['edgeGlow']) ?? defaultEdgeGlow,
     systemIsland: _maybeFlag(m['systemIsland']) ?? defaultSystemIsland,
+    keepScreenOn: _maybeFlag(m['keepScreenOn']) ?? defaultKeepScreenOn,
   );
 
   /// Off: the island stays as the person left it and folds into the ball only by hand.
@@ -781,6 +783,9 @@ class PhoneOverlayPrefs {
 
   /// Off by default: keep the floating bar visible instead of deferring to system island.
   static const defaultSystemIsland = false;
+
+  /// On: the screen stays lit while a phone task runs (the screen going off ends it).
+  static const defaultKeepScreenOn = true;
 
   /// 70 %: the line reads over light and dark pages alike (see OverlayPrefs.kt).
   static const defaultOpacity = 0.7;
@@ -803,15 +808,24 @@ class PhoneOverlayPrefs {
   /// 用系统灵动岛显示.
   final bool systemIsland;
 
+  /// 任务运行期间保持屏幕常亮.
+  final bool keepScreenOn;
+
   int get percent => (idleOpacity * 100).round();
 
-  PhoneOverlayPrefs copyWith({double? idleOpacity, bool? autoCollapse, bool? edgeGlow, bool? systemIsland}) =>
-      PhoneOverlayPrefs(
-        idleOpacity: idleOpacity == null ? this.idleOpacity : clampOpacity(idleOpacity),
-        autoCollapse: autoCollapse ?? this.autoCollapse,
-        edgeGlow: edgeGlow ?? this.edgeGlow,
-        systemIsland: systemIsland ?? this.systemIsland,
-      );
+  PhoneOverlayPrefs copyWith({
+    double? idleOpacity,
+    bool? autoCollapse,
+    bool? edgeGlow,
+    bool? systemIsland,
+    bool? keepScreenOn,
+  }) => PhoneOverlayPrefs(
+    idleOpacity: idleOpacity == null ? this.idleOpacity : clampOpacity(idleOpacity),
+    autoCollapse: autoCollapse ?? this.autoCollapse,
+    edgeGlow: edgeGlow ?? this.edgeGlow,
+    systemIsland: systemIsland ?? this.systemIsland,
+    keepScreenOn: keepScreenOn ?? this.keepScreenOn,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -819,10 +833,11 @@ class PhoneOverlayPrefs {
       other.idleOpacity == idleOpacity &&
       other.autoCollapse == autoCollapse &&
       other.edgeGlow == edgeGlow &&
-      other.systemIsland == systemIsland;
+      other.systemIsland == systemIsland &&
+      other.keepScreenOn == keepScreenOn;
 
   @override
-  int get hashCode => Object.hash(idleOpacity, autoCollapse, edgeGlow, systemIsland);
+  int get hashCode => Object.hash(idleOpacity, autoCollapse, edgeGlow, systemIsland, keepScreenOn);
 }
 
 // ── Results ──────────────────────────────────────────────────────────────────
@@ -1654,6 +1669,8 @@ class PhoneChannel {
 
   Future<bool> retryTaskCleanup(int taskId) => _bool('retryTaskCleanup', {'taskId': taskId});
 
+  Future<bool> forceCleanupTask(int taskId) => _bool('forceCleanupTask', {'taskId': taskId});
+
   Future<bool> acknowledgeTaskInterruption(String batchToken) =>
       _bool('acknowledgeTaskInterruption', {'batchToken': batchToken});
 
@@ -1727,11 +1744,13 @@ class PhoneChannel {
     bool? autoCollapse,
     bool? edgeGlow,
     bool? systemIsland,
+    bool? keepScreenOn,
   }) => _overlay('setOverlayPrefs', {
     'idleOpacity': ?idleOpacity,
     'autoCollapse': ?autoCollapse,
     'edgeGlow': ?edgeGlow,
     'systemIsland': ?systemIsland,
+    'keepScreenOn': ?keepScreenOn,
   });
 
   /// Whether this phone has its own island the task can show in (HyperOS 超级岛,

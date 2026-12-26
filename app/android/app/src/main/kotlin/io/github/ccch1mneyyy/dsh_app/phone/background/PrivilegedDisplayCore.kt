@@ -328,7 +328,9 @@ class PrivilegedDisplayCore internal constructor(
             if ((selfCheckOwner || targetSequence != null) && !request.containsKey(Proto.RELEASE_RECEIPT)) throw Fault("releaseReceiptRequired")
             if (request.containsKey(Proto.RELEASE_RECEIPT)) {
                 if (request.get(Proto.RELEASE_RECEIPT) !is Int || request.getInt(Proto.RELEASE_RECEIPT) != 1) throw Fault("invalidArguments")
-                val neverCreated = releaseStrict(ownerId)
+                val force = request.getBoolean(Proto.FORCE_RELEASE)
+                if (force && (hosted == null || hosted.maintenance || hosted.owner != ownerId)) throw Fault("identityChanged")
+                val neverCreated = releaseStrict(ownerId, force = force)
                 response.putInt(Proto.RELEASE_RECEIPT, 1)
                 response.putString(Proto.OWNER, ownerId)
                 if (neverCreated) response.putBoolean("neverCreated", true)
@@ -1134,7 +1136,7 @@ class PrivilegedDisplayCore internal constructor(
         if (readerAllocationUncertain) throw Fault("releaseUnconfirmed")
     }
 
-    private fun releasePhysical(): Boolean {
+    private fun releasePhysical(force: Boolean = false): Boolean {
         clearPendingSearchSubmit()
         coordinateObservation = null
         closeTreeConnection()
@@ -1154,25 +1156,26 @@ class PrivilegedDisplayCore internal constructor(
             closeReaders()
         } else {
             val displayId = releasingDisplayId ?: throw Fault("releaseUnconfirmed")
+            val taskDisplay = !probeDisplay && !selfCheckOwner && targetSequence == null
             if (!displayApiReleased) {
                 val original = display ?: throw Fault("releaseUnconfirmed")
-                // The two-argument platform move is always ON_TOP. Ordinary teardown keeps a
-                // nonempty/unreadable task display owned, so releasing cannot steal focus or lose work.
-                if (!probeDisplay && !selfCheckOwner && targetSequence == null) {
-                    val empty = runCatching {
-                        original.display.isValid && original.display.displayId == displayId &&
-                            displayId > Display.DEFAULT_DISPLAY && rootTaskInfos(displayId, allowRemoved = false).isEmpty()
+                if (taskDisplay) {
+                    val allowed = runCatching {
+                        mayReleaseTaskDisplay(displayId, original.display.displayId, original.display.isValid, force) {
+                            rootTaskInfos(displayId, allowRemoved = false).isEmpty()
+                        }
                     }.getOrDefault(false)
-                    if (!empty) throw Fault("taskScreenRetained")
+                    if (!allowed) throw Fault("taskScreenRetained")
                 }
                 original.release()
                 displayApiReleased = true
             }
             closeReaders()
             val deadline = SystemClock.uptimeMillis() + 1_000
-            // The display itself is already released. A ROM whose task query is unreadable cannot
-            // confirm the tasks left; that is not a reason to fail every release on it.
-            while (!runCatching { releaseTasksGone(displayId) }.getOrDefault(true)) {
+            // API return alone is not a receipt. Even on ROMs without readable task lists, a
+            // task display must actually disappear before its slot is reusable on any retry.
+            while ((taskDisplay && displays.getDisplay(displayId) != null) ||
+                !runCatching { releaseTasksGone(displayId) }.getOrDefault(true)) {
                 val remaining = deadline - SystemClock.uptimeMillis()
                 if (remaining <= 0) throw Fault("releasePending")
                 Thread.sleep(minOf(50L, remaining))
@@ -1187,10 +1190,10 @@ class PrivilegedDisplayCore internal constructor(
         releasingDisplayId = null; displayCreationAttempted = false; displayApiReleased = false; probeDisplay = false
     }
 
-    private fun releaseStrict(ownerId: String, targetRelease: SelfCheckTargetRelease? = null): Boolean {
+    private fun releaseStrict(ownerId: String, targetRelease: SelfCheckTargetRelease? = null, force: Boolean = false): Boolean {
         if (lastReleasedOwner == ownerId) return lastReleaseNeverCreated
         if (owner != ownerId || !strictOwner) throw Fault("identityChanged")
-        val neverCreated = releasePhysical()
+        val neverCreated = releasePhysical(force = force)
         lastC2Release = targetRelease?.let {
             SelfCheckTargetCompletion(it, neverCreated, SelfCheckMainSamples.Result(
                 SelfCheckMainSamples.Value.UNAVAILABLE, SelfCheckMainSamples.Value.UNAVAILABLE))
@@ -1702,7 +1705,7 @@ class PrivilegedDisplayCore internal constructor(
     internal fun knowsOwner(value: String): Boolean = lock.withLock { owner == value || lastReleasedOwner == value }
 
     internal fun completedRelease(): HostedRelease? = lock.withLock {
-        lastReleasedOwner?.let { HostedRelease(it, lastReleaseNeverCreated, lastC2Release) }
+        lastReleasedOwner?.let { HostedRelease(it, lastReleaseNeverCreated, lastC2Release, hosted?.maintenance == true) }
     }
 
     internal fun previewDrained(): Boolean = lock.withLock { previewWorker.drained() }

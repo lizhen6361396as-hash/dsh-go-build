@@ -21,7 +21,7 @@ object Proto {
     const val OP_REPLAY_NAVIGATION = "replayNavigation"
     const val NAVIGATION = "navigation"
     // A running service whose revision differs is refused at connect and replaced (see the starters).
-    const val REVISION = "dsh-vdisplay-12"
+    const val REVISION = "dsh-vdisplay-13"
 
     // request keys
     const val OP = "op"
@@ -181,6 +181,7 @@ object Proto {
     const val OP_KEY = "key"
     const val OP_TEXT = "text"
     const val RELEASE_RECEIPT = "releaseReceipt"
+    const val FORCE_RELEASE = "forceRelease"
     const val TASK_SCOPE_EMPTY = "taskScopeEmpty"
     const val OP_RELEASE = "release"
     const val OP_HANDOFF_TO_MAIN = "handoffToMain"

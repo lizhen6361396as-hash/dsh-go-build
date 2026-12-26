@@ -680,6 +680,8 @@
   "phoneSystemIslandHint": "在支持 Android 16 实时更新或 HyperOS 焦点通知的机型上（小米、OPPO/一加/realme、荣耀、Pixel、三星等），用系统灵动岛或状态栏胶囊替代悬浮条",
   "phoneSystemIslandOff": "需先在通知设置开启「实时活动」，未开启时仍显示悬浮条",
   "phoneSystemIslandUnsupported": "这台手机没有可用的系统灵动岛，用悬浮条",
+  "phoneTaskKeepAwake": "后台任务运行时保持屏幕常亮",
+  "phoneTaskKeepAwakeHint": "有未暂停的后台屏任务运行时防止手机自动息屏；没有时不再保持常亮。不影响主屏任务。关闭后，息屏仍可能中止后台任务",
   "phoneDeveloperOptions": "开发者选项",
   "phoneDirectEngine": "直接启动本机引擎",
   "phoneDirectHint": "实验功能，默认关闭，下次启动生效。\n\n部分机型（如 Android 16）会拦截直接启动，届时自动回退兼容启动，数据不受影响。",
@@ -762,6 +764,18 @@
   },
   "phoneCleanupRetry": "重试清理",
   "phoneCleanupRetryFailed": "仍未确认上一后台屏已清理，屏幕占用继续保留。",
+  "phoneCleanupForce": "强制清理",
+  "phoneCleanupForceTitle": "强制清理旧任务",
+  "phoneCleanupForceMessage": "强制释放不会删除历史对话，也不会主动关闭应用或任务；但释放后台屏时，Android 可能会将上面的应用页面移至主屏，或导致未保存内容丢失。确认继续？",
+  "phoneCleanupForceSuccess": "已强制清理任务 {task} 的后台屏占用",
+  "@phoneCleanupForceSuccess": {
+    "placeholders": {
+      "task": {
+        "type": "int"
+      }
+    }
+  },
+  "phoneCleanupForceFailed": "未能强制清理旧任务，请稍后重试。",
   "phoneSelfCheckTitle": "检查手机操控",
   "phoneOperatorModelTitle": "快速操控",
   "phoneOperatorModelHint": "选一个快模型专职拆解每步操作（思考开最低），主模型只定目标。\n\n若主模型本身够快，关掉反而更省时间。",

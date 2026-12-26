@@ -12,15 +12,20 @@ class OverlayPrefsTest {
         val p = OverlayPrefs()
         assertEquals(0.7f, p.idleOpacity)
         assertFalse(p.autoFold)
-        assertTrue(p.edgeGlow)
-        assertTrue(p.systemIsland)
+        assertFalse(p.edgeGlow)
+        assertFalse(p.systemIsland)
+        assertTrue(p.keepScreenOn)
         assertEquals(
-            mapOf("idleOpacity" to 0.7f.toDouble(), "autoCollapse" to false, "edgeGlow" to true, "systemIsland" to true),
+            mapOf(
+                "idleOpacity" to 0.7f.toDouble(), "autoCollapse" to false, "edgeGlow" to false,
+                "systemIsland" to false, "keepScreenOn" to true,
+            ),
             p.toMap(),
         )
         assertTrue(p.copy(autoFold = true).toMap()["autoCollapse"] as Boolean)
-        assertFalse(p.copy(edgeGlow = false).toMap()["edgeGlow"] as Boolean)
-        assertFalse(p.copy(systemIsland = false).toMap()["systemIsland"] as Boolean)
+        assertTrue(p.copy(edgeGlow = true).toMap()["edgeGlow"] as Boolean)
+        assertTrue(p.copy(systemIsland = true).toMap()["systemIsland"] as Boolean)
+        assertFalse(p.copy(keepScreenOn = false).toMap()["keepScreenOn"] as Boolean)
     }
 
     @Test fun opacityStaysWithin30And100Percent() {

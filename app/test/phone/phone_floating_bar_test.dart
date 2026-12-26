@@ -223,6 +223,9 @@ void main() {
       expect(PhoneOverlayPrefs.fromMap(const {'edgeGlow': false}).edgeGlow, isFalse);
       expect(PhoneOverlayPrefs.fromMap(const {}).systemIsland, isTrue);
       expect(PhoneOverlayPrefs.fromMap(const {'systemIsland': false}).systemIsland, isFalse);
+      // 后台任务运行时保持屏幕常亮 is on unless the native side says it was turned off.
+      expect(PhoneOverlayPrefs.fromMap(const {}).keepScreenOn, isTrue);
+      expect(PhoneOverlayPrefs.fromMap(const {'keepScreenOn': false}).keepScreenOn, isFalse);
     });
   });
 

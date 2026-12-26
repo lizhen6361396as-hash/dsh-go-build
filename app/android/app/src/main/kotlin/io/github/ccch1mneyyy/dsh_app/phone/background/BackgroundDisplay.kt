@@ -998,6 +998,40 @@ class BackgroundDisplay internal constructor(
 
     private class NotAdmitted : RuntimeException()
 
+    /** Local overlay only. No AI observation, OCR, action recording or channel acquisition. */
+    internal fun manualFrame(peer: PrivilegedChannel, allowed: () -> Boolean): ManualFrame? {
+        val app = currentTarget ?: return null
+        val request = Bundle().apply {
+            putString(Proto.OP, Proto.OP_OBSERVE)
+            putBoolean(Proto.WANT_IMAGE, true)
+            putBoolean(Proto.LOCAL_VISUAL, true)
+            putInt(Proto.BACKGROUND_COORDINATES, 1)
+            putOpened(this)
+        }
+        val reply = manualExchange(peer, app, request, allowed) ?: return null
+        return ManualFrame.decode(reply)?.takeIf { allowed() && localReadAllowed(it.app) }
+    }
+
+    internal fun manualInput(peer: PrivilegedChannel, frame: ManualFrame, stroke: ManualGesture.Stroke,
+                             allowed: () -> Boolean): Boolean {
+        val request = frame.consume(stroke) ?: return false
+        val reply = manualExchange(peer, frame.app, request, allowed) ?: return false
+        return BackgroundCoordinateImage.Result.parse(frame.receipt, reply::get)?.ok == true
+    }
+
+    private fun manualExchange(peer: PrivilegedChannel, app: PhoneAppIdentity, request: Bundle,
+                               allowed: () -> Boolean): Bundle? = resourceIo.call(localOverlay = true) {
+        fun current() = allowed() && localReadAllowed(app) && resourceIo.existingResource { it === peer }
+        if (!coordinateSupported || !current()) return@call null
+        request.putString(Proto.OWNER, ownerToken)
+        putTarget(request, app)
+        scopedCall(peer, request) {
+            check(current())
+            resourceIo.checkDispatch()
+            if (request.getString(Proto.OP) != Proto.OP_OBSERVE) clearSnapshot()
+        }
+    }
+
     private fun performCoordinates(action: PhoneAction.TapXY, target: PhoneAppIdentity, allowed: () -> Boolean, after: AfterRead,
                                    deadlineElapsedMs: Long?): ActionResult {
         // l10n:keep agent coordinate protocol
@@ -1114,10 +1148,10 @@ class BackgroundDisplay internal constructor(
     }
 
     /** False: the screen may still exist on [peer]; the sealed screen remains available for a cleanup retry. */
-    fun release(): Boolean {
+    fun release(force: Boolean = false): Boolean {
         val acknowledged = try {
             resourceIo.release { pinned ->
-                pinned.resourcesGone || OwnerScopeProtocol.release(pinned, ownerToken, displayObserved)
+                pinned.resourcesGone || OwnerScopeProtocol.release(pinned, ownerToken, displayObserved, force = force)
             }
         } catch (_: Exception) { false }
         // Once release starts no further observation can be committed, even if the screen still exists.

@@ -7,6 +7,15 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class OwnerScopeIoTest {
+    @Test fun forcedReleaseDoesNotAcceptAnOrdinaryOrOldPeerReceipt() {
+        assertTrue(OwnerScopeReply.releaseModeMatches(false, null))
+        assertFalse(OwnerScopeReply.releaseModeMatches(false, true))
+        assertFalse(OwnerScopeReply.releaseModeMatches(true, null))
+        assertFalse(OwnerScopeReply.releaseModeMatches(true, 1))
+        assertFalse(OwnerScopeReply.releaseModeMatches(true, false))
+        assertTrue(OwnerScopeReply.releaseModeMatches(true, true))
+    }
+
     @Test fun exactRefusalDischargesOnlyAfterTheActualFirstCallReturns() {
         val io = BackgroundDisplayIo<Any>(); val peer = Any()
         val reply = CountDownLatch(1); val leave = CountDownLatch(1); val pool = Executors.newSingleThreadExecutor()

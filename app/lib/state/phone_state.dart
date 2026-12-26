@@ -254,6 +254,20 @@ class PhoneController extends Notifier<PhoneState> {
     }
   }
 
+  /// User-confirmed force cleanup for a stuck background screen task; never touches chat history.
+  Future<bool?> forceCleanupTask(int taskId) async {
+    if (state.retryingCleanup.contains(taskId)) return null;
+    state = state.copyWith(retryingCleanup: {...state.retryingCleanup, taskId});
+    try {
+      return await _channel.forceCleanupTask(taskId);
+    } finally {
+      if (ref.mounted) {
+        state = state.copyWith(retryingCleanup: {...state.retryingCleanup}..remove(taskId));
+        unawaited(refreshStatus());
+      }
+    }
+  }
+
   Future<bool> acknowledgeTaskInterruption(String batchToken) async {
     final ok = await _channel.acknowledgeTaskInterruption(batchToken);
     await refreshStatus();

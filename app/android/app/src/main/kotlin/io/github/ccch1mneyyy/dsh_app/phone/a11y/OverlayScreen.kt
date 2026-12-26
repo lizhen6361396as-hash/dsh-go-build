@@ -59,7 +59,7 @@ internal class OverlayScreen(
     class Strings(
         val pause: String, val resume: String, val stop: String, val back: String,
         val view: String, val separator: String,
-        val minimize: String, val restore: String,
+        val minimize: String, val restore: String, val maximize: String,
     )
 
     interface Actions {
@@ -68,6 +68,7 @@ internal class OverlayScreen(
         fun pause()
         fun stop()
         fun back()
+        fun maximize()
 
         /** Minimised or brought back: frames are taken only while the picture shows. */
         fun minimized(min: Boolean)
@@ -129,12 +130,22 @@ internal class OverlayScreen(
     /** 最小化, in the picture's top corner away from the screen's edge: a dark disc over the picture. */
     private val minKey = RoundKey(ctx, MIN_DISC_DP, 13).apply {
         disc = MIN_DISC
-        ink = c.ink
+        ink = android.graphics.Color.WHITE
         setGlyph(Glyph.MINIMIZE, animated = false)
         contentDescription = strings.minimize
         setOnClickListener { setMinimized(true) }
     }.also {
         viewport.addView(it, FrameLayout.LayoutParams(ctx.dp(MIN_KEY_DP), ctx.dp(MIN_KEY_DP), Gravity.TOP or Gravity.END))
+    }
+
+    private val maxKey = RoundKey(ctx, MIN_DISC_DP, 14).apply {
+        disc = MIN_DISC; ink = android.graphics.Color.WHITE
+        setGlyph(Glyph.MAXIMIZE, animated = false)
+        contentDescription = strings.maximize
+        filterTouchesWhenObscured = true
+        setOnClickListener { if (!injectGuard.active()) actions.maximize() }
+    }.also {
+        viewport.addView(it, FrameLayout.LayoutParams(ctx.dp(MIN_KEY_DP), ctx.dp(MIN_KEY_DP), Gravity.TOP or Gravity.START))
     }
 
     /** The window minimised: a ball with the app's icon, the beam round it while DSH works. */
@@ -340,7 +351,7 @@ internal class OverlayScreen(
         0, 0,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT,
     ).apply {
         gravity = Gravity.TOP or Gravity.START
@@ -497,6 +508,7 @@ internal class OverlayScreen(
         mini.look = s.look
         mini.icon = s.icon
         minKey.visibility = if (s.stopped) View.GONE else View.VISIBLE
+        maxKey.visibility = keys
     }
 
     /** A frame of the background screen, or what to say in its place (waiting, protected…). */
@@ -563,6 +575,9 @@ internal class OverlayScreen(
         val lp = minKey.layoutParams as FrameLayout.LayoutParams
         val g = Gravity.TOP or (if (side == Side.RIGHT) Gravity.START else Gravity.END)
         if (lp.gravity != g) { lp.gravity = g; minKey.layoutParams = lp }
+        val max = maxKey.layoutParams as FrameLayout.LayoutParams
+        val other = Gravity.TOP or (if (side == Side.RIGHT) Gravity.END else Gravity.START)
+        if (max.gravity != other) { max.gravity = other; maxKey.layoutParams = max }
     }
 
     /** Size and place from [side], [fraction] and the picture's size (or the ball's, minimised). */
@@ -649,7 +664,7 @@ internal class OverlayScreen(
                 startY = params.y
                 dragging = false
                 // 暂停 is a hold too: a finger on it never drags.
-                dragFrom = !on(pause, e) && !on(back, e) && !on(minKey, e)
+                dragFrom = !on(pause, e) && !on(back, e) && !on(minKey, e) && !on(maxKey, e)
                 onBall = minimized && on(mini, e)
                 if (onBall) {
                     endHold()

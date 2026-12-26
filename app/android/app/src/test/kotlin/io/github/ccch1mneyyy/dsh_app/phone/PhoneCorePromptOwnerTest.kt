@@ -730,6 +730,45 @@ class PhoneCorePromptOwnerTest {
         assertEquals(1, main.reads)
     }
 
+    @Test fun inPlaceContinueReadsOnlyTheOriginalBackgroundAndRetiresTheCard() {
+        assertFalse(core.call(PhoneToolCatalog.SCREEN, mapOf("background" to true)).isError)
+        val before = background.reads
+        lateinit var first: HandoffTakeover
+        handoff = {
+            first = checkNotNull(cardTakeover)
+            assertTrue(core.selectInPlace(first))
+            assertTrue(core.inPlaceCurrent(first))
+            HandoffResult.CONTINUE
+        }
+        val out = handoffCall()
+        assertFalse(out.text, out.isError)
+        assertEquals(before + 1, background.reads)
+        assertEquals(0, main.reads)
+        assertFalse(core.inPlaceCurrent(first))
+        handoff = {
+            assertFalse(core.selectInPlace(first))
+            val next = checkNotNull(cardTakeover)
+            assertTrue(core.selectInPlace(next))
+            assertTrue(core.duringHandoff(next.owner, next) { true })
+            assertFalse(core.inPlaceCurrent(next))
+            assertFalse(core.selectInPlace(next))
+            HandoffResult.CONTINUE
+        }
+        assertFalse(handoffCall().isError)
+        assertEquals(1, main.reads)
+    }
+
+    @Test fun inPlaceTimeoutStaysPausedWithoutReadingMain() {
+        assertFalse(core.call(PhoneToolCatalog.SCREEN, mapOf("background" to true)).isError)
+        handoff = {
+            assertTrue(core.selectInPlace(checkNotNull(cardTakeover)))
+            HandoffResult.TIMEOUT
+        }
+        handoffCall()
+        assertTrue(tasks.isPaused)
+        assertEquals(0, main.reads)
+    }
+
     @Test fun earlierBackgroundCardCannotJoinTheNextHandoffOfTheSameTask() {
         assertFalse(core.call(PhoneToolCatalog.SCREEN, mapOf("background" to true)).isError)
         var moves = 0

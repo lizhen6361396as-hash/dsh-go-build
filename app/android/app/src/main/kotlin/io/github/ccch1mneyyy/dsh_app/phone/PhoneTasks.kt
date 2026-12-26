@@ -146,6 +146,7 @@ class PhoneTasks(
     private var paused = false
     private val interjections = ArrayList<String>()
     private var inFlight = 0
+    private var waitingForResume = 0
     private val listeners = CopyOnWriteArrayList<(Snapshot) -> Unit>()
 
     fun addListener(l: (Snapshot) -> Unit) {
@@ -558,12 +559,19 @@ class PhoneTasks(
         }
     }
 
-    /** Keep a call interrupted while its pause wait is being classified. */
-    internal fun awaitResumeForCall(timeoutMs: Long): Boolean = try {
-        awaitResume(timeoutMs)
-    } catch (_: InterruptedException) {
-        Thread.currentThread().interrupt()
-        false
+    // A parked call still owns its lifetime, but cannot dispatch until the person resumes.
+    internal val pausedForManualInput: Boolean get() = synchronized(lock) { paused && inFlight == waitingForResume }
+
+    internal fun awaitResumeForCall(timeoutMs: Long): Boolean = synchronized(lock) {
+        waitingForResume++
+        try {
+            awaitResume(timeoutMs)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        } finally {
+            waitingForResume--
+        }
     }
 
     /** Classify only the completed pause wait, without applying a choice or resuming a task. */

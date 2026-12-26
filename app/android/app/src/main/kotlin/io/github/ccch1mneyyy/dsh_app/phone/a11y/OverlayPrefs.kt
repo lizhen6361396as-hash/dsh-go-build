@@ -8,8 +8,9 @@ import kotlin.math.roundToInt
  * 设置 → 手机操控 → 悬浮条: 闲置时不透明度 (the ball's, when left alone), 「闲置时自动收起」 (an
  * open card goes back to the capsule and an idle capsule folds into the ball; off unless the person
  * turns it on), 「屏幕边缘光效」 (the glow round the screen's edge, [EdgeBeam]; on unless turned off)
- * and 「用系统灵动岛显示」 (where the phone's own island shows the task, no floating bar; on unless
- * turned off), in the overlay's own preferences file (with the ball's dock and the capsule's
+ * 「用系统灵动岛显示」 (where the phone's own island shows the task, no floating bar; on unless
+ * turned off) and 「任务运行期间保持屏幕常亮」 (on while a phone task is active, released at its
+ * end; on unless turned off), in the overlay's own preferences file (with the ball's dock and the capsule's
  * [CapsuleSpot]). The settings page writes them through `dsh/phone` (`setOverlayPrefs`); a showing
  * overlay picks changes up at once through [SharedPreferences.OnSharedPreferenceChangeListener].
  */
@@ -18,9 +19,12 @@ data class OverlayPrefs(
     val autoFold: Boolean = DEFAULT_AUTO_FOLD,
     val edgeGlow: Boolean = DEFAULT_EDGE_GLOW,
     val systemIsland: Boolean = DEFAULT_SYSTEM_ISLAND,
+    /** 任务运行期间保持屏幕常亮: on while a phone task is active, released at its end. */
+    val keepScreenOn: Boolean = DEFAULT_KEEP_SCREEN_ON,
 ) {
     fun toMap(): Map<String, Any?> = linkedMapOf(
         "idleOpacity" to idleOpacity.toDouble(), "autoCollapse" to autoFold, "edgeGlow" to edgeGlow, "systemIsland" to systemIsland,
+        "keepScreenOn" to keepScreenOn,
     )
 
     companion object {
@@ -29,6 +33,7 @@ data class OverlayPrefs(
         const val K_AUTO_FOLD = "autoFold"
         const val K_EDGE_GLOW = "edgeGlow"
         const val K_SYSTEM_ISLAND = "systemIsland"
+        const val K_KEEP_SCREEN_ON = "keepScreenOn"
         private const val K_CAPSULE_ANCHOR = "capsuleAnchor"
         private const val K_CAPSULE_Y = "capsuleY"
 
@@ -53,6 +58,9 @@ data class OverlayPrefs(
         /** Off by default: keep the floating bar visible instead of deferring to system island. */
         const val DEFAULT_SYSTEM_ISLAND = false
 
+        /** On by default: a running phone task needs an unlocked, lit screen (screen off ends it). */
+        const val DEFAULT_KEEP_SCREEN_ON = true
+
         /** Within 30–100 %, on whole percents (the slider's steps are 5). */
         fun clampOpacity(v: Float): Float =
             if (v.isNaN()) DEFAULT_OPACITY else ((v.coerceIn(MIN_OPACITY, MAX_OPACITY) * 100).roundToInt() / 100f)
@@ -66,9 +74,10 @@ data class OverlayPrefs(
             p.getBoolean(K_AUTO_FOLD, DEFAULT_AUTO_FOLD),
             p.getBoolean(K_EDGE_GLOW, DEFAULT_EDGE_GLOW),
             p.getBoolean(K_SYSTEM_ISLAND, DEFAULT_SYSTEM_ISLAND),
+            p.getBoolean(K_KEEP_SCREEN_ON, DEFAULT_KEEP_SCREEN_ON),
         )
 
-        /** Writes what [map] carries (`idleOpacity` 0.3–1, `autoCollapse`, `edgeGlow`, `systemIsland`); the rest stays. */
+        /** Writes what [map] carries (`idleOpacity` 0.3–1, `autoCollapse`, `edgeGlow`, `systemIsland`, `keepScreenOn`); the rest stays. */
         fun write(context: Context, map: Map<*, *>?): OverlayPrefs {
             val p = prefs(context)
             val edit = p.edit()
@@ -76,6 +85,7 @@ data class OverlayPrefs(
             (map?.get("autoCollapse") as? Boolean)?.let { edit.putBoolean(K_AUTO_FOLD, it) }
             (map?.get("edgeGlow") as? Boolean)?.let { edit.putBoolean(K_EDGE_GLOW, it) }
             (map?.get("systemIsland") as? Boolean)?.let { edit.putBoolean(K_SYSTEM_ISLAND, it) }
+            (map?.get("keepScreenOn") as? Boolean)?.let { edit.putBoolean(K_KEEP_SCREEN_ON, it) }
             edit.apply()
             return from(p)
         }

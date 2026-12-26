@@ -684,6 +684,76 @@ void main() {
     expect(h.native!.callsOf('resumeTask'), isEmpty);
   });
 
+  testWidgets('force cleanup requires confirmation and matches cleanupFailed + backgroundSlot gating', (tester) async {
+    final pending = Completer<bool>();
+    final native = FakePhoneNative(
+      status: {
+        ...phoneStatus(a11y: true),
+        'taskProtocol': 1,
+        'tasks': [
+          {
+            'id': 11,
+            'sessionId': 'A',
+            'runId': 'old',
+            'cleanupFailed': true,
+            'backgroundSlot': true,
+            'finishing': true,
+          },
+          {
+            'id': 12,
+            'sessionId': 'B',
+            'runId': 'no-slot',
+            'cleanupFailed': true,
+            'backgroundSlot': false,
+            'finishing': true,
+          },
+          {
+            'id': 13,
+            'sessionId': 'C',
+            'runId': 'busy',
+            'cleanupFailed': true,
+            'backgroundSlot': true,
+            'draining': true,
+            'finishing': true,
+          },
+        ],
+        'parkedBackgroundDisplays': [
+          {'taskId': 14, 'cleanupFailed': true, 'releasing': false},
+        ],
+      },
+    )..onForceCleanup = (_) => pending.future;
+    final h = await pumpPhone(tester, const PhoneControlScreen(), native: native);
+
+    // Without backgroundSlot == true, force cleanup is hidden.
+    expect(find.byKey(const ValueKey('phone-force-cleanup-12')), findsNothing);
+    // While draining, force cleanup is disabled.
+    final busyButton = tester.widget<TextButton>(find.byKey(const ValueKey('phone-force-cleanup-13')));
+    expect(busyButton.onPressed, isNull);
+    // Parked background display cleanup failures also expose force cleanup.
+    expect(find.byKey(const ValueKey('phone-force-cleanup-14')), findsOneWidget);
+
+    final force = find.byKey(const ValueKey('phone-force-cleanup-11'));
+    await tester.ensureVisible(force);
+    await tester.tap(force);
+    await tester.pumpAndSettle();
+
+    // Cancelling the dialog does not invoke native force cleanup.
+    await tester.tap(find.text(appL10n.commonCancel));
+    await tester.pumpAndSettle();
+    expect(h.native!.callsOf('forceCleanupTask'), isEmpty);
+
+    // Confirming invokes forceCleanupTask with the physical taskId.
+    await tester.tap(force);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text(appL10n.phoneCleanupForce)));
+    await tester.pump();
+    expect(h.native!.callsOf('forceCleanupTask').single.arguments, {'taskId': 11});
+    expect(h.native!.callsOf('retryTaskCleanup'), isEmpty);
+    expect(h.native!.callsOf('resumeTask'), isEmpty);
+    pending.complete(true);
+    await settlePhone(tester);
+  });
+
   testWidgets('parked cleanup retries use physical ids independently of session recovery', (tester) async {
     final native = FakePhoneNative();
     final common = {
@@ -824,6 +894,25 @@ void main() {
       await tester.tap(find.text('不打扰模式'));
       await tester.pumpAndSettle();
       expect(find.byType(PhoneDndPage), findsOneWidget);
+    });
+
+    testWidgets('task keep-awake switch is on by default and writes only its own overlay preference', (tester) async {
+      final h = await pumpPhone(
+        tester,
+        const PhoneControlScreen(),
+        native: FakePhoneNative(status: phoneStatus(a11y: true)),
+      );
+      await openPhoneFold(tester, 'phone-more-options');
+      final row = find.byKey(const ValueKey('phone-task-keep-awake'));
+      await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(find.text('后台任务运行时保持屏幕常亮'), findsOneWidget);
+      final toggle = find.descendant(of: row, matching: find.byType(Switch));
+      expect(tester.widget<Switch>(toggle).value, isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(h.native!.callsOf('setOverlayPrefs').last.arguments, {'keepScreenOn': false});
+      expect(tester.widget<Switch>(toggle).value, isFalse);
     });
   });
 }

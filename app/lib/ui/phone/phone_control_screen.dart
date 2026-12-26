@@ -321,6 +321,34 @@ class _PhoneControlScreenState extends ConsumerState<PhoneControlScreen> {
     if (ok == false && mounted) _toast(context.l10n.phoneCleanupRetryFailed);
   }
 
+  Future<void> _forceCleanupTask(int taskId) async {
+    if (!mounted) return;
+    final l10n = context.l10n;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.phoneCleanupForceTitle),
+        content: Text(l10n.phoneCleanupForceMessage),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(l10n.commonCancel)),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.phoneCleanupForce),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ok = await _phone.forceCleanupTask(taskId);
+    if (!mounted) return;
+    if (ok == true) {
+      _toast(context.l10n.phoneCleanupForceSuccess(taskId));
+    } else if (ok == false) {
+      _toast(context.l10n.phoneCleanupForceFailed);
+    }
+  }
+
   Future<void> _taskInterruptionAction(String? batchToken) async {
     if (_interruptionBusy) return;
     setState(() => _interruptionBusy = true);
@@ -513,6 +541,29 @@ class _PhoneControlScreenState extends ConsumerState<PhoneControlScreen> {
                       : () => _resumeTask(stopped.id!),
                 ),
               ),
+              if (stopped.cleanupFailed && stopped.backgroundSlot == true)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(52, 0, 14, 10),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      key: ValueKey('phone-force-cleanup-${stopped.id}'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: !ready ||
+                              state.retryingCleanup.contains(stopped.id) ||
+                              stopped.draining ||
+                              stopped.settling ||
+                              stopped.pendingCalls > 0
+                          ? null
+                          : () => _forceCleanupTask(stopped.id!),
+                      icon: const Icon(Icons.cleaning_services_outlined, size: 16),
+                      label: Text(l10n.phoneCleanupForce),
+                    ),
+                  ),
+                ),
             ],
           ),
         ],
@@ -833,6 +884,8 @@ class _PhoneControlScreenState extends ConsumerState<PhoneControlScreen> {
 
   Future<void> _setSystemIsland(bool on) => ref.read(phoneOverlayPrefsProvider.notifier).setSystemIsland(on);
 
+  Future<void> _setKeepScreenOn(bool on) => ref.read(phoneOverlayPrefsProvider.notifier).setKeepScreenOn(on);
+
   /// 悬浮条: 闲置时不透明度, 闲置时自动收起, 屏幕边缘光效, 用系统灵动岛显示, 完成后返回 dsh-go.
   Widget _floatingBar() {
     final overlay = ref.watch(phoneOverlayPrefsProvider);
@@ -885,6 +938,20 @@ class _PhoneControlScreenState extends ConsumerState<PhoneControlScreen> {
             trailing: Switch.adaptive(
               value: islandOn,
               onChanged: feelToggle(island.vendor ? (v) => unawaited(_setSystemIsland(v)) : null),
+            ),
+          ),
+        ),
+        MergeSemantics(
+          child: ListPageRow(
+            key: const ValueKey('phone-task-keep-awake'),
+            icon: AppIcons.phoneControl,
+            title: context.l10n.phoneTaskKeepAwake,
+            subtitle: context.l10n.phoneTaskKeepAwakeHint,
+            subtitleMaxLines: 3,
+            onTap: () => unawaited(_setKeepScreenOn(!overlay.keepScreenOn)),
+            trailing: Switch.adaptive(
+              value: overlay.keepScreenOn,
+              onChanged: feelToggle((v) => unawaited(_setKeepScreenOn(v))),
             ),
           ),
         ),

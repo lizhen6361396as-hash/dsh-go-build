@@ -12,3 +12,8 @@ internal enum class BackgroundDisplayPurpose {
         return if (this == INPUT_PROBE) maintenance or resolve("PRESENTATION") else maintenance
     }
 }
+
+/** User confirmation waives only the empty-screen requirement, not the original display identity. */
+internal fun mayReleaseTaskDisplay(expectedId: Int, actualId: Int, valid: Boolean, force: Boolean,
+                                   empty: () -> Boolean): Boolean =
+    expectedId > 0 && actualId == expectedId && valid && (force || empty())

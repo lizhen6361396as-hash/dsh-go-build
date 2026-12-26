@@ -138,7 +138,7 @@ internal fun Context.dpf(v: Float): Float = TypedValue.applyDimension(TypedValue
  */
 internal enum class Glyph(val filled: Boolean) {
     PAUSE(true), PLAY(true), STOP(true), CHEVRON(false), LOCK(false), SEND(false), BALL(false), BACK(false), SPARK(true),
-    MINIMIZE(false);
+    MINIMIZE(false), MAXIMIZE(false);
 
     fun path(): Path = Path().apply {
         when (this@Glyph) {
@@ -174,6 +174,12 @@ internal enum class Glyph(val filled: Boolean) {
             BALL -> addCircle(12f, 12f, 6.5f, Path.Direction.CW)
             // 最小化: a short bar low in the square, the window's own minimise sign.
             MINIMIZE -> { moveTo(7f, 15f); lineTo(17f, 15f) }
+            MAXIMIZE -> {
+                moveTo(15f, 5f); lineTo(19f, 5f); lineTo(19f, 9f)
+                moveTo(19f, 5f); lineTo(13f, 11f)
+                moveTo(9f, 19f); lineTo(5f, 19f); lineTo(5f, 15f)
+                moveTo(5f, 19f); lineTo(11f, 13f)
+            }
             BACK -> {
                 // 回到 DSH Go: a U-turn arrow back to the upper left (Phosphor's ArrowUUpLeft).
                 moveTo(7.5f, 12.75f); lineTo(3.5f, 8.75f); lineTo(7.5f, 4.75f)

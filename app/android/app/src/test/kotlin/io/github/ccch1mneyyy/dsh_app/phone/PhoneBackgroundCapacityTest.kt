@@ -29,6 +29,7 @@ class PhoneBackgroundCapacityTest {
         @Volatile var open: (PhoneAppIdentity) -> ActionResult = { ActionResult(true, "opened", backgroundOpenConfirmed = true) }
         @Volatile var changed: () -> Unit = {}
         @Volatile var cleanup: (Long) -> Unit = {}
+        @Volatile var forceCleanup: (Long) -> Unit = { error("unexpected force release") }
         private fun core(tasks: PhoneTasks): PhoneCore {
             val ledger = PhoneTaskObservations(tasks)
             val drivers = PhoneScreen.entries.associateWith { screen -> object : PhoneDriver {
@@ -69,6 +70,7 @@ class PhoneBackgroundCapacityTest {
         private val legacy = PhoneTasks(clock = time::get, idSource = ids::incrementAndGet)
         val sessions = PhoneTaskSessions(time::get, ids::incrementAndGet,
             { tasks, _ -> core(tasks) }, legacy, core(legacy), { changed() }, settleResources = { cleanup(it) },
+            forceClearResources = { forceCleanup(it) },
             createBackgroundWorker = { SerialWorker("capacity-background", time::get) { false }.also { backgroundWorkers += it } },
             backgroundCapacity = { limit }, parkScreen = park, prepareBackground = { task, owner -> prepare(task, owner) })
         fun task(session: String) = sessions.all().single { it.sessionId == session }
@@ -101,6 +103,70 @@ class PhoneBackgroundCapacityTest {
         }
         fun end(session: String) { sessions.admitEnd(session, "run")?.let(sessions::settleEnd) }
         override fun close() { pool.shutdownNow(); worker.shutdown(); backgroundWorkers.toList().forEach { it.shutdown() } }
+    }
+
+    @Test fun forceCleanupRequiresAFailedBackgroundReleaseAndAReceiptFromThatOwnerOnly() {
+        Fixture().use { f ->
+            f.capacity(2)
+            assertFalse(f.open("A").isError)
+            assertFalse(f.open("B", f.b).isError)
+            val id = f.task("A").tasks.snapshot().id
+            val other = checkNotNull(f.task("B").tasks.activeOwner())
+            val forced = mutableListOf<Long>()
+            f.forceCleanup = { forced += it; error("release unconfirmed") }
+            f.cleanup = { error("taskScreenRetained") }
+            assertFalse(f.sessions.forceCleanup(id))
+            assertFalse(f.sessions.forceCleanup(-1))
+            assertTrue(f.sessions.stop(f.task("A"), "stop"))
+            assertFalse(f.sessions.retryCleanup(id))
+            assertTrue(forced.isEmpty())
+            assertFalse(f.sessions.forceCleanup(id))
+            assertTrue(f.task("A").cleanupFailed)
+            assertFalse(f.sessions.resume(f.task("A")))
+            assertEquals(2, f.sessions.backgroundHeldSlots())
+            f.forceCleanup = { forced += it; assertFalse(f.sessions.forceCleanup(it)) }
+            assertTrue(f.sessions.forceCleanup(id))
+            assertFalse(f.sessions.forceCleanup(id))
+            assertEquals(listOf(id, id), forced)
+            assertEquals(1, f.sessions.backgroundHeldSlots())
+            assertTrue(f.task("B").tasks.isCurrent(other))
+            assertTrue(f.task("A").tasks.snapshot().stopped)
+            assertTrue(f.sessions.resume(f.task("A")))
+        }
+    }
+
+    @Test fun forceCleanupNeverReleasesTheMainHolder() {
+        Fixture().use { f ->
+            assertFalse(f.screen("main").isError)
+            val id = f.task("main").tasks.snapshot().id
+            f.cleanup = { error("release unconfirmed") }
+            assertTrue(f.sessions.stop(f.task("main"), "stop"))
+            assertTrue(f.task("main").cleanupFailed)
+            f.forceCleanup = { throw AssertionError("main release must not reach force callback") }
+            assertFalse(f.sessions.forceCleanup(id))
+            assertTrue(f.task("main").cleanupFailed)
+        }
+    }
+
+    @Test fun parkedForceCleanupRejectsBusyOrHealthyScreensAndRetainsUnconfirmedOnes() {
+        Fixture(park = { true }).use { f ->
+            assertFalse(f.open("A").isError)
+            val id = f.task("A").tasks.snapshot().id
+            f.end("A")
+            val forced = mutableListOf<Long>()
+            f.forceCleanup = { forced += it; assertFalse(f.sessions.forceCleanup(id)); error("release unconfirmed") }
+            assertFalse(f.sessions.forceCleanup(id))
+            f.cleanup = { error("taskScreenRetained") }
+            assertTrue(f.sessions.stopParked(id))
+            assertFalse(f.sessions.forceCleanup(id))
+            assertEquals(true, f.sessions.parkedDisplay(id)?.get("cleanupFailed"))
+            assertEquals(1, f.sessions.backgroundHeldSlots())
+            f.forceCleanup = { forced += it }
+            assertTrue(f.sessions.forceCleanup(id))
+            assertFalse(f.sessions.forceCleanup(id))
+            assertEquals(listOf(id, id), forced)
+            assertEquals(0, f.sessions.backgroundHeldSlots())
+        }
     }
 
     @Test fun onlyAnAttributedBackgroundHolderCanEnterTheParkingCallback() {
