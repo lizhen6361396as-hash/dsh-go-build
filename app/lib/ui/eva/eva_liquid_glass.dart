@@ -182,12 +182,16 @@ class EvaModelBrandIcon extends StatelessWidget {
     this.size = 24,
     this.showBg = true,
     this.isDark = true,
+    this.modelOnly = false,
   });
 
   final String kind;
   final double size;
   final bool showBg;
   final bool isDark;
+
+  /// 终端对话行：只按模型名找图标，未知模型走通用星标，绝不借 relay / 后端图标。
+  final bool modelOnly;
 
   static final RegExp _tokenSplit = RegExp(r'[^a-z0-9]+');
   static final RegExp _trailingDigits = RegExp(r'[0-9]+$');
@@ -240,6 +244,25 @@ class EvaModelBrandIcon extends StatelessWidget {
     // same string would lend its mark (GLM on the OpenCode relay is not OpenCode).
     if (_hasUniconedModel(model) || _hasUniconedModel(k)) return null;
     return _relayAsset(k, isDark: isDark);
+  }
+
+  /// 只认最终模型名的图标：`provider/model`、`/model`、`acp:agent|model`、
+  /// `dsh:relay:model` 先剥掉前缀；未知模型返回 null（通用星标），
+  /// 不向 relay / 后端 / agent 借图标。
+  static String? assetForModelName(String raw, {required bool isDark}) {
+    var k = raw.trim().toLowerCase();
+    if (k.isEmpty) return null;
+    final slash = k.lastIndexOf('/');
+    if (slash >= 0 && slash < k.length - 1) k = k.substring(slash + 1);
+    final byModel = _modelAsset(k, isDark: isDark);
+    if (byModel != null) return byModel;
+    for (final separator in const ['|', '·', ':']) {
+      final at = k.lastIndexOf(separator);
+      if (at < 0 || at >= k.length - 1) continue;
+      final byTail = _modelAsset(k.substring(at + 1), isDark: isDark);
+      if (byTail != null) return byTail;
+    }
+    return null;
   }
 
   /// What names the model: after `|` for `acp:agy|<model>`, after `·` for `<relay> · <model>`,
@@ -318,7 +341,7 @@ class EvaModelBrandIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final asset = assetForKind(kind, isDark: isDark);
+    final asset = modelOnly ? assetForModelName(kind, isDark: isDark) : assetForKind(kind, isDark: isDark);
     final iconSize = showBg ? size * 0.68 : size * 0.86;
     final bgColor = showBg
         ? (isDark ? const Color(0xFF12161E) : const Color(0xFFF3EFE6))
