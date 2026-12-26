@@ -87,6 +87,7 @@ jobs:
             test/eva/eva_splash_catalog_test.dart \
             test/eva/eva_splash_adopt_test.dart \
             test/eva/eva_terminal_model_icon_test.dart \
+            test/media/chat_title_shown_test.dart \
             test/update/mirror_config_test.dart \
             test/update/update_launch_check_test.dart \
             test/update/update_state_test.dart
