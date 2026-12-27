@@ -12,6 +12,7 @@ import '../../state/hive_state.dart';
 import '../../state/session_attention_state.dart';
 import '../chat/agent_chat_screen.dart';
 import '../chat/chat_screen.dart';
+import '../theme/motion.dart';
 import 'eva_agent_switch_page.dart';
 import 'eva_bottom_dock.dart';
 import 'eva_combat_cores_sheet.dart';
@@ -136,7 +137,7 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
     // Unified 5-slot 45° EVA Tactical Dock across Home (0), Chat List (1), Hive (2), and Core (3).
     final showBottomDock = !keyboardOpen;
     final activeDockSlot = tabIndex == 1 ? 2 : (showCores ? 3 : (showChatList ? 1 : 0));
-    final fx = eva.effectiveEnableMotion ? eva.switchFx : EvaSwitchFx.none;
+    final fx = eva.effectiveEnableMotion && !AppMotion.reduced(context) ? eva.switchFx : EvaSwitchFx.none;
     final fxAccent = tokens.accentPrimary;
 
     return PopScope(
@@ -172,7 +173,7 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
                 active: tabIndex == 0,
                 accent: fxAccent,
                 child: AnimatedSwitcher(
-                  duration: evaSwitchFxDuration(fx),
+                  duration: AppMotion.of(context, evaSwitchFxDuration(fx)),
                   switchInCurve: Curves.linear,
                   switchOutCurve: Curves.linear,
                   transitionBuilder: (child, anim) =>

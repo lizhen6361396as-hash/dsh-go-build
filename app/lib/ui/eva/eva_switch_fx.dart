@@ -1,14 +1,16 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import '../../state/eva_ui_state.dart' show EvaSwitchFx;
+import '../theme/motion.dart' show AppMotion;
 
-/// Duration of each page-switch effect.
+/// Duration of each premium page-switch effect.
 Duration evaSwitchFxDuration(EvaSwitchFx fx) => switch (fx) {
-  EvaSwitchFx.slide => const Duration(milliseconds: 420),
-  EvaSwitchFx.zoom => const Duration(milliseconds: 420),
-  EvaSwitchFx.flip => const Duration(milliseconds: 460),
+  EvaSwitchFx.depth => const Duration(milliseconds: 460),
+  EvaSwitchFx.sharedAxis => const Duration(milliseconds: 420),
+  EvaSwitchFx.atField => const Duration(milliseconds: 460),
   EvaSwitchFx.glitch => const Duration(milliseconds: 280),
   EvaSwitchFx.none => const Duration(milliseconds: 1),
 };
@@ -20,49 +22,141 @@ Widget evaApplySwitchFx(
   Widget child, {
   Color accent = const Color(0xFFCB190F),
   bool leaving = false,
+  bool allowBlur = true,
 }) {
   final raw = t.clamp(0.0, 1.0);
-  final e = Curves.easeOutCubic.transform(raw);
+  if (fx == EvaSwitchFx.none) return child;
+  final e = AppMotion.glide.transform(raw);
   return switch (fx) {
+    EvaSwitchFx.depth => _evaDepthFx(e, child, leaving: leaving, allowBlur: allowBlur),
+    EvaSwitchFx.sharedAxis => _evaSharedAxisFx(e, child, leaving: leaving),
+    EvaSwitchFx.atField => _evaAtFieldFx(raw, child, accent: accent, leaving: leaving),
+    EvaSwitchFx.glitch => leaving
+        ? Opacity(opacity: raw, child: child)
+        : _EvaGlitchFx(t: raw, accent: accent, child: child),
     EvaSwitchFx.none => child,
-    EvaSwitchFx.slide => _evaSlideFx(e, child, leaving),
-    EvaSwitchFx.zoom => _evaZoomFx(e, child, leaving),
-    EvaSwitchFx.flip => _evaFlipFx(e, child, leaving),
-    EvaSwitchFx.glitch =>
-      leaving ? Opacity(opacity: e, child: child) : _EvaGlitchFx(t: raw, accent: accent, child: child),
   };
 }
 
-Widget _evaSlideFx(double e, Widget child, bool leaving) {
+/// 景深推进：旧页轻微后退淡出，新页由近及远落位（缩放 + 位移 + 可选景深虚化）。
+Widget _evaDepthFx(double e, Widget child, {required bool leaving, required bool allowBlur}) {
+  final double scale;
+  final double dy;
+  final double opacity;
   if (leaving) {
-    // 旧页淡出并小幅左移，新页整屏从右滑入，层次分明
+    scale = 0.94 + 0.06 * e;
+    dy = 10 * (1 - e);
+    opacity = e;
+  } else {
+    scale = 1 + 0.055 * (1 - e);
+    dy = -12 * (1 - e);
+    opacity = e;
+  }
+  Widget out = Transform.translate(
+    offset: Offset(0, dy),
+    child: Transform.scale(scale: scale, child: child),
+  );
+  if (opacity < 0.999) out = Opacity(opacity: opacity.clamp(0.0, 1.0), child: out);
+  if (allowBlur) {
+    final sigma = (leaving ? 4.0 : 6.0) * (1 - e);
+    if (sigma > 0.25) {
+      out = ImageFiltered(
+        imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+        child: out,
+      );
+    }
+  }
+  return out;
+}
+
+/// 同轴滑移：Material 3 风格共享轴 X 转场，旧页左移淡出、新页右移淡入。
+Widget _evaSharedAxisFx(double e, Widget child, {required bool leaving}) {
+  if (leaving) {
     return Opacity(
       opacity: e,
       child: FractionalTranslation(translation: Offset(-0.12 * (1 - e), 0), child: child),
     );
   }
-  return FractionalTranslation(translation: Offset(1 - e, 0), child: child);
+  return Opacity(
+    opacity: e,
+    child: FractionalTranslation(translation: Offset(0.16 * (1 - e), 0), child: child),
+  );
 }
 
-Widget _evaZoomFx(double e, Widget child, bool leaving) {
+/// AT 力场展开：新页面从屏幕中心以圆形力场扩散揭示，边缘带一圈高光。
+Widget _evaAtFieldFx(double t, Widget child, {required Color accent, required bool leaving}) {
   if (leaving) {
-    return Opacity(opacity: e, child: Transform.scale(scale: 1 + 0.08 * (1 - e), child: child));
+    return Opacity(
+      opacity: (1 - t).clamp(0.0, 1.0),
+      child: Transform.scale(scale: 0.97 + 0.03 * t, child: child),
+    );
   }
-  return Opacity(
-    opacity: (0.25 + 0.75 * e).clamp(0.0, 1.0),
-    child: Transform.scale(scale: 0.55 + 0.45 * e, child: child),
+  if (t >= 0.999) return child;
+  return Stack(
+    fit: StackFit.passthrough,
+    children: [
+      ClipPath(clipper: _EvaBloomClipper(t), child: child),
+      Positioned.fill(
+        child: IgnorePointer(child: CustomPaint(painter: _EvaBloomRingPainter(t: t, accent: accent))),
+      ),
+    ],
   );
 }
 
-Widget _evaFlipFx(double e, Widget child, bool leaving) {
-  final angle = (1 - e) * (math.pi / 2) * (leaving ? -1 : 1);
-  final m = Matrix4.identity()
-    ..setEntry(3, 2, 0.0014)
-    ..rotateY(angle);
-  return Opacity(
-    opacity: (0.2 + 0.8 * e).clamp(0.0, 1.0),
-    child: Transform(alignment: Alignment.center, transform: m, child: child),
-  );
+class _EvaBloomClipper extends CustomClipper<Path> {
+  const _EvaBloomClipper(this.t);
+
+  final double t;
+
+  static double _radius(Size size, double t) {
+    final maxR = math.sqrt(size.width * size.width + size.height * size.height) / 2;
+    return maxR * 1.04 * Curves.easeInOutCubic.transform(t.clamp(0.0, 1.0));
+  }
+
+  @override
+  Path getClip(Size size) {
+    if (t >= 0.999) return Path()..addRect(Offset.zero & size);
+    return Path()..addOval(Rect.fromCircle(center: size.center(Offset.zero), radius: _radius(size, t)));
+  }
+
+  @override
+  bool shouldReclip(covariant _EvaBloomClipper oldClipper) => oldClipper.t != t;
+}
+
+class _EvaBloomRingPainter extends CustomPainter {
+  const _EvaBloomRingPainter({required this.t, required this.accent});
+
+  final double t;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t >= 0.999 || t <= 0.001) return;
+    final r = _EvaBloomClipper._radius(size, t);
+    final fade = (1 - t).clamp(0.0, 1.0);
+    final center = size.center(Offset.zero);
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..color = accent.withValues(alpha: 0.65 * fade)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+    );
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.9
+        ..color = Colors.white.withValues(alpha: 0.65 * fade),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _EvaBloomRingPainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.accent != accent;
 }
 
 /// Transition builder for [AnimatedSwitcher] / [PageRouteBuilder].
@@ -74,12 +168,13 @@ Widget evaBuildSwitchFx(
   Color accent = const Color(0xFFCB190F),
 }) {
   if (fx == EvaSwitchFx.none) return child;
+  final allowBlur = AppMotion.progressiveBlur(context);
   return AnimatedBuilder(
     animation: animation,
     child: child,
     builder: (context, c) {
       final leaving = animation.status == AnimationStatus.reverse;
-      return evaApplySwitchFx(fx, animation.value, c!, accent: accent, leaving: leaving);
+      return evaApplySwitchFx(fx, animation.value, c!, accent: accent, leaving: leaving, allowBlur: allowBlur);
     },
   );
 }
@@ -150,10 +245,12 @@ class _EvaSwitchFxRevealState extends State<EvaSwitchFxReveal> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
+    final allowBlur = AppMotion.progressiveBlur(context);
     return AnimatedBuilder(
       animation: _c,
       child: widget.child,
-      builder: (context, child) => evaApplySwitchFx(widget.fx, _c.value, child!, accent: widget.accent),
+      builder: (context, child) =>
+          evaApplySwitchFx(widget.fx, _c.value, child!, accent: widget.accent, allowBlur: allowBlur),
     );
   }
 }
@@ -226,5 +323,6 @@ class _EvaGlitchBarsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _EvaGlitchBarsPainter old) => old.t != t || old.accent != accent;
+  bool shouldRepaint(covariant _EvaGlitchBarsPainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.accent != accent;
 }

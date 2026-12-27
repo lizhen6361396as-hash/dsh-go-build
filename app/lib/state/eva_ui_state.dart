@@ -26,9 +26,9 @@ enum EvaBgPreset { gallery, silhouette, classic, beach }
 
 /// Transition effect when moving between Home and its four entries / tabs.
 enum EvaSwitchFx {
-  slide('侧滑'),
-  zoom('推进'),
-  flip('翻转'),
+  depth('景深'),
+  sharedAxis('同轴'),
+  atField('力场'),
   glitch('故障'),
   none('关闭');
 
@@ -98,7 +98,7 @@ class EvaUiState {
     this.clockSkin = 'eoe',
     this.gaugeMetric = 'power',
     this.replyPersona = EvaReplyPersona.off,
-    this.switchFx = EvaSwitchFx.slide,
+    this.switchFx = EvaSwitchFx.depth,
     this.loaded = false,
   });
 
@@ -311,7 +311,7 @@ class EvaUiController extends Notifier<EvaUiState> {
       final savedPersona =
           EvaReplyPersona.values.asNameMap()[prefs.getString(_replyPersonaKey)] ?? EvaReplyPersona.off;
       final savedSwitchFx =
-          EvaSwitchFx.values.asNameMap()[prefs.getString(_switchFxKey)] ?? EvaSwitchFx.slide;
+          EvaSwitchFx.values.asNameMap()[prefs.getString(_switchFxKey)] ?? EvaSwitchFx.depth;
       state = EvaUiState(
         mode: mode,
         character: character,

@@ -173,9 +173,9 @@ class _EvaAppearanceSectionState extends ConsumerState<EvaAppearanceSection> {
                     ? '系统已开启减少动画，切换动效自动停用'
                     : '首页四个入口与四个界面之间的转场风格',
                 segments: const [
-                  PillSegment(EvaSwitchFx.slide, '侧滑'),
-                  PillSegment(EvaSwitchFx.zoom, '推进'),
-                  PillSegment(EvaSwitchFx.flip, '翻转'),
+                  PillSegment(EvaSwitchFx.depth, '景深'),
+                  PillSegment(EvaSwitchFx.sharedAxis, '同轴'),
+                  PillSegment(EvaSwitchFx.atField, '力场'),
                   PillSegment(EvaSwitchFx.glitch, '故障'),
                   PillSegment(EvaSwitchFx.none, '关闭'),
                 ],

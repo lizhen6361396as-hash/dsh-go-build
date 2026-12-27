@@ -103,7 +103,8 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
   void _push(BuildContext context, Widget page) {
     Feel.tick();
     final eva = ref.read(evaUiProvider);
-    final fx = eva.effectiveEnableMotion ? eva.switchFx : EvaSwitchFx.none;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final fx = eva.effectiveEnableMotion && !reduceMotion ? eva.switchFx : EvaSwitchFx.none;
     unawaited(
       Navigator.of(context).push(
         evaSwitchFxRoute(fx: fx, builder: (_) => page),
