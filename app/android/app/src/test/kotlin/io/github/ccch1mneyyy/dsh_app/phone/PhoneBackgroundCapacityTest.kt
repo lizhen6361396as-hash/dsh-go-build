@@ -11,6 +11,56 @@ import org.junit.Test
 
 /** Actual registry, preparation, Core, owner ledger and workers; only device services are fake. */
 class PhoneBackgroundCapacityTest {
+    @Test fun aLocalRequestCannotEvictAnotherHostsParkedScreen() {
+        Fixture(park = { true }).use { f ->
+            val source = PhoneTaskSessions.CompanionDomain()
+            val caller = PhoneCaller("remote", "run", "call", runLifecycle = 1)
+            val admission = f.sessions.admitFrom(caller, companionDomain = source)
+            assertFalse(f.sessions.run(admission, PhoneToolCatalog.SCREEN, mapOf("background" to true)).isError)
+            f.sessions.settleEnd(checkNotNull(f.sessions.admitEndFrom("remote", "run", companionDomain = source)))
+            val released = CountDownLatch(1)
+            f.cleanup = { released.countDown() }
+            val waiting = f.waitFor("B", "background")
+            val b = f.pool.submit<ToolOutput> { f.open("B", f.b) }
+            assertTrue(waiting.await(3, TimeUnit.SECONDS))
+            assertEquals(1L, released.count)
+            f.sessions.closeCompanionDisplays(source)
+            assertFalse(b.get(3, TimeUnit.SECONDS).isError)
+        }
+    }
+
+    @Test fun waitingBeforePark() {
+        Fixture(park = { true }).use { f ->
+            val released = CountDownLatch(1)
+            f.cleanup = { released.countDown() }
+            assertFalse(f.open("A").isError)
+            val waiting = f.waitFor("B", "background")
+            val b = f.pool.submit<ToolOutput> { f.open("B", f.b) }
+            assertTrue(waiting.await(3, TimeUnit.SECONDS))
+            f.end("A")
+            if (!released.await(2, TimeUnit.SECONDS)) {
+                f.time.addAndGet(30_001); f.capacity(1)
+            }
+            val output = b.get(3, TimeUnit.SECONDS)
+            assertFalse("release attempts=${1-released.count}; ${output.text}", output.isError)
+        }
+    }
+
+    @Test fun retainedScreenExplainsFailure() {
+        Fixture(park = { true }).use { f ->
+            f.cleanup = { error("taskScreenRetained") }
+            assertFalse(f.open("A").isError)
+            val old = checkNotNull(f.task("A").tasks.activeOwner()).taskId
+            f.end("A")
+            val b = f.pool.submit<ToolOutput> { f.open("B", f.b) }
+            val output = b.get(3, TimeUnit.SECONDS)
+            assertTrue(output.isError)
+            assertEquals(1, f.sessions.backgroundHeldSlots())
+            assertTrue(output.text, output.text.contains("清理"))
+            assertTrue(output.text, output.text.contains("任务 $old"))
+        }
+    }
+
     private class Fixture(val park: ((Long) -> Boolean)? = null) : AutoCloseable {
         val time = AtomicLong(1_000)
         private val ids = AtomicLong()

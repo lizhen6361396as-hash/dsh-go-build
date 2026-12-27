@@ -540,28 +540,12 @@ class PhoneTaskSessions(
                 synchronized(lock) {
                     if (!live(admission) || blocked(task) || !task.tasks.isCurrent(owner)) return stopped(admission)
                     if (needsBackgroundSlot(task, call.screens) && hasParkedScreen(task))
-                        return refusalOutput(PARKED_MESSAGE, admission)
+                        return refusalOutput(parkedMessage(parked.values.filter { it.belongsTo(task) }.map { it.taskId }), admission)
                 }
                 prepareBackground(task, owner)?.let { return refusalOutput(it, admission) }
                 if (remainingMs(admission) <= 0) return deadlineOutput(admission)
-                // When background capacity is full (e.g. default limit=1), evict the oldest idle parked
-                // screen from already-finished tasks so a new task is never blocked by finished residue.
-                val triedParked = hashSetOf<Long>()
-                while (true) {
-                    val victim = synchronized(lock) {
-                        if (!live(admission) || blocked(task) || !task.tasks.isCurrent(owner)) return stopped(admission)
-                        val limit = backgroundCapacity()
-                        if (!needsBackgroundSlot(task, call.screens) || limit <= 0 || heldSlotCount() < limit) null
-                        else parked.values
-                            .filter { !it.releasing && it.taskId !in triedParked }
-                            .minByOrNull { it.idleSince }
-                            ?.also { triedParked += it.taskId }
-                    } ?: break
-                    releaseParked(victim)
-                    if (remainingMs(admission) <= 0) return deadlineOutput(admission)
-                }
             }
-            val failure = awaitResources(admission, call)
+            val failure = awaitResources(admission, call, reclaim = replay == null && userOwner == null)
             if (failure != null) return refusalOutput(failure, admission)
             val selected = synchronized(lock) {
                 if (remainingMs(admission) <= 0) return deadlineOutput(admission)
@@ -658,6 +642,10 @@ class PhoneTaskSessions(
 
     private fun hasParkedScreen(task: Task): Boolean = parked.values.any { it.belongsTo(task) }
 
+    private fun parkedMessage(ids: List<Long>): String =
+        (if (ids.isEmpty()) "旧后台屏" else "旧后台屏（任务 ${ids.joinToString("、")}）") +
+            "尚未确认释放，本次没有操作。请在「手机操控」中查看旧任务，如提示清理失败，先点「重试清理」，仍失败可点「强制清理」。下次后台请求会自动重试清理，不会重放旧动作。" // l10n:keep agent resource result
+
     private fun needsBackgroundSlot(task: Task, needed: List<PhoneScreen>): Boolean =
         PhoneScreen.BACKGROUND in needed && task !in backgroundHolders
 
@@ -691,7 +679,7 @@ class PhoneTaskSessions(
         task.waitingOwner = null
     }
 
-    private fun awaitResources(a: Admission, call: PhoneCore.PreparedCall): String? {
+    private fun awaitResources(a: Admission, call: PhoneCore.PreparedCall, reclaim: Boolean): String? {
         val needed = call.screens
         val known = call.knownApps
         val unknown = call.unknownApp
@@ -718,7 +706,8 @@ class PhoneTaskSessions(
         synchronized(lock) {
             if (remainingMs(a) <= 0) return deadlineOutput().text
             if (!current()) return PhoneTasks.STOPPED_MESSAGE
-            if (needsBackgroundSlot(task, needed) && hasParkedScreen(task)) return PARKED_MESSAGE
+            if (needsBackgroundSlot(task, needed) && hasParkedScreen(task))
+                return parkedMessage(parked.values.filter { it.belongsTo(task) }.map { it.taskId })
             if ((task.heldApps + known).size > MAX_APPS_PER_SCOPE)
                 return "本任务最多可保留 16 个应用身份，请结束并清理本任务后再打开其他应用。" // l10n:keep agent resource result
             val limit = backgroundCapacity()
@@ -734,13 +723,15 @@ class PhoneTaskSessions(
         }
         changed()
         try {
-            synchronized(lock) {
-                while (true) {
+            val attempted = hashSetOf<Long>()
+            while (true) {
+                val idle = synchronized(lock) {
                     if (remainingMs(a) <= 0) return deadlineOutput().text
                     if (!current()) return PhoneTasks.STOPPED_MESSAGE
                     val limit = backgroundCapacity()
                     if (needsBackgroundSlot(task, needed) && limit == 0) return BACKGROUND_UNAVAILABLE
-                    if (needsBackgroundSlot(task, needed) && hasParkedScreen(task)) return PARKED_MESSAGE
+                    if (needsBackgroundSlot(task, needed) && hasParkedScreen(task))
+                        return parkedMessage(parked.values.filter { it.belongsTo(task) }.map { it.taskId })
                     if (mandatoryBlockers(task, needed, known, unknown).isEmpty() &&
                         (!needsBackgroundSlot(task, needed) || heldSlotCount() < limit)) return acquire()
                     // Zero means unavailable for new slots, never a zero-threshold waiting cycle.
@@ -748,8 +739,20 @@ class PhoneTaskSessions(
                         return "屏幕或应用资源形成等待环，本次没有操作。请结束或交还另一任务占用的资源后重试。" // l10n:keep agent resource result
                     val left = until - clock()
                     if (left <= 0) return "屏幕或应用资源正被另一个对话使用，已等待 30 秒，本次没有操作。请稍后再试或结束占用任务。" // l10n:keep agent resource result
+                    // A holder can finish and park after this call started waiting. Recheck on wake.
+                    if (reclaim && needsBackgroundSlot(task, needed) && heldSlotCount() >= limit) {
+                        val local = parked.values.filter { it.launch == callerLaunch && it.domain === task.companionDomain }
+                        local.filter { !it.releasing && it.taskId !in attempted }.minByOrNull { it.idleSince }?.let {
+                            attempted += it.taskId
+                            return@synchronized it
+                        }
+                        val failed = local.filter { it.cleanupFailed && !it.releasing }
+                        if (failed.size >= limit) return parkedMessage(failed.map { it.taskId })
+                    }
                     lock.wait(minOf(left, remainingMs(a), 1_000).coerceAtLeast(1))
+                    null
                 }
+                if (idle != null) releaseParked(idle) // Original peer IPC must run outside the registry lock.
             }
         } finally {
             synchronized(lock) { clearWaiting(task) }
@@ -1361,7 +1364,6 @@ class PhoneTaskSessions(
     companion object {
         // l10n:keep agent resource admission
         private const val BACKGROUND_UNAVAILABLE = "后台屏当前无法接纳新任务，本次没有操作。请检查后台通道状态后重试。"
-        private const val PARKED_MESSAGE = "旧后台屏尚未确认释放，本次没有操作。下次后台请求会自动重试清理，不会重放旧动作。" // l10n:keep agent resource result
         internal const val PARK_IDLE_MS = 10 * 60 * 1000L
         private const val MAX_APPS_PER_SCOPE = 16
         // An implementation memory bound, not a measured throughput limit. Never evict a fence.
