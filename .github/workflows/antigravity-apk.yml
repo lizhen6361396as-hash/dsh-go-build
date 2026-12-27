@@ -20,7 +20,7 @@ concurrency:
 env:
   TZ: Asia/Shanghai
   FLUTTER_VERSION: 3.47.7
-  OFFICIAL_APK: https://github.com/ccch1mneyyy/dsh-Go/releases/download/v2.1.0/dsh-go-2.1.0-arm64.apk
+  OFFICIAL_APK: https://github.com/ccch1mneyyy/dsh-Go/releases/download/v2.3.3/dsh-go-2.3.3-arm64.apk
 
 jobs:
   apk:
@@ -105,7 +105,7 @@ jobs:
             test/eva/eva_hive_room_sessions_test.dart \
             test/eva/eva_room_board_test.dart
 
-      - name: 取出官方 2.1.0 运行时并合入多 Agent/蜂巢桥
+      - name: 取出官方 2.3.3 运行时并合入多 Agent/蜂巢桥
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
