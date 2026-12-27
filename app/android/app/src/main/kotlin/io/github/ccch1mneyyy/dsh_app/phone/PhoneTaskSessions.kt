@@ -42,7 +42,6 @@ class PhoneTaskSessions(
     // Checks and clears the retired driver's local observations. Never performs platform I/O.
     private val parkScreen: ((Long) -> Boolean)? = null,
     private val parkedCleanupChanged: () -> Unit = {},
-    private val forceClearResources: ((Long) -> Unit)? = null,
 ) {
     internal class SkillScope(val owner: PhoneTasks.Owner, val draftEpoch: Long, val launchEpoch: Long) {
         var endOwner: PhoneTasks.Owner? = null
@@ -540,12 +539,12 @@ class PhoneTaskSessions(
                 synchronized(lock) {
                     if (!live(admission) || blocked(task) || !task.tasks.isCurrent(owner)) return stopped(admission)
                     if (needsBackgroundSlot(task, call.screens) && hasParkedScreen(task))
-                        return refusalOutput(parkedMessage(parked.values.filter { it.belongsTo(task) }.map { it.taskId }), admission)
+                        return refusalOutput(PARKED_MESSAGE, admission)
                 }
                 prepareBackground(task, owner)?.let { return refusalOutput(it, admission) }
                 if (remainingMs(admission) <= 0) return deadlineOutput(admission)
             }
-            val failure = awaitResources(admission, call, reclaim = replay == null && userOwner == null)
+            val failure = awaitResources(admission, call)
             if (failure != null) return refusalOutput(failure, admission)
             val selected = synchronized(lock) {
                 if (remainingMs(admission) <= 0) return deadlineOutput(admission)
@@ -642,10 +641,6 @@ class PhoneTaskSessions(
 
     private fun hasParkedScreen(task: Task): Boolean = parked.values.any { it.belongsTo(task) }
 
-    private fun parkedMessage(ids: List<Long>): String =
-        (if (ids.isEmpty()) "旧后台屏" else "旧后台屏（任务 ${ids.joinToString("、")}）") +
-            "尚未确认释放，本次没有操作。请在「手机操控」中查看旧任务，如提示清理失败，先点「重试清理」，仍失败可点「强制清理」。下次后台请求会自动重试清理，不会重放旧动作。" // l10n:keep agent resource result
-
     private fun needsBackgroundSlot(task: Task, needed: List<PhoneScreen>): Boolean =
         PhoneScreen.BACKGROUND in needed && task !in backgroundHolders
 
@@ -679,7 +674,7 @@ class PhoneTaskSessions(
         task.waitingOwner = null
     }
 
-    private fun awaitResources(a: Admission, call: PhoneCore.PreparedCall, reclaim: Boolean): String? {
+    private fun awaitResources(a: Admission, call: PhoneCore.PreparedCall): String? {
         val needed = call.screens
         val known = call.knownApps
         val unknown = call.unknownApp
@@ -706,8 +701,7 @@ class PhoneTaskSessions(
         synchronized(lock) {
             if (remainingMs(a) <= 0) return deadlineOutput().text
             if (!current()) return PhoneTasks.STOPPED_MESSAGE
-            if (needsBackgroundSlot(task, needed) && hasParkedScreen(task))
-                return parkedMessage(parked.values.filter { it.belongsTo(task) }.map { it.taskId })
+            if (needsBackgroundSlot(task, needed) && hasParkedScreen(task)) return PARKED_MESSAGE
             if ((task.heldApps + known).size > MAX_APPS_PER_SCOPE)
                 return "本任务最多可保留 16 个应用身份，请结束并清理本任务后再打开其他应用。" // l10n:keep agent resource result
             val limit = backgroundCapacity()
@@ -723,15 +717,13 @@ class PhoneTaskSessions(
         }
         changed()
         try {
-            val attempted = hashSetOf<Long>()
-            while (true) {
-                val idle = synchronized(lock) {
+            synchronized(lock) {
+                while (true) {
                     if (remainingMs(a) <= 0) return deadlineOutput().text
                     if (!current()) return PhoneTasks.STOPPED_MESSAGE
                     val limit = backgroundCapacity()
                     if (needsBackgroundSlot(task, needed) && limit == 0) return BACKGROUND_UNAVAILABLE
-                    if (needsBackgroundSlot(task, needed) && hasParkedScreen(task))
-                        return parkedMessage(parked.values.filter { it.belongsTo(task) }.map { it.taskId })
+                    if (needsBackgroundSlot(task, needed) && hasParkedScreen(task)) return PARKED_MESSAGE
                     if (mandatoryBlockers(task, needed, known, unknown).isEmpty() &&
                         (!needsBackgroundSlot(task, needed) || heldSlotCount() < limit)) return acquire()
                     // Zero means unavailable for new slots, never a zero-threshold waiting cycle.
@@ -739,20 +731,8 @@ class PhoneTaskSessions(
                         return "屏幕或应用资源形成等待环，本次没有操作。请结束或交还另一任务占用的资源后重试。" // l10n:keep agent resource result
                     val left = until - clock()
                     if (left <= 0) return "屏幕或应用资源正被另一个对话使用，已等待 30 秒，本次没有操作。请稍后再试或结束占用任务。" // l10n:keep agent resource result
-                    // A holder can finish and park after this call started waiting. Recheck on wake.
-                    if (reclaim && needsBackgroundSlot(task, needed) && heldSlotCount() >= limit) {
-                        val local = parked.values.filter { it.launch == callerLaunch && it.domain === task.companionDomain }
-                        local.filter { !it.releasing && it.taskId !in attempted }.minByOrNull { it.idleSince }?.let {
-                            attempted += it.taskId
-                            return@synchronized it
-                        }
-                        val failed = local.filter { it.cleanupFailed && !it.releasing }
-                        if (failed.size >= limit) return parkedMessage(failed.map { it.taskId })
-                    }
                     lock.wait(minOf(left, remainingMs(a), 1_000).coerceAtLeast(1))
-                    null
                 }
-                if (idle != null) releaseParked(idle) // Original peer IPC must run outside the registry lock.
             }
         } finally {
             synchronized(lock) { clearWaiting(task) }
@@ -780,8 +760,7 @@ class PhoneTaskSessions(
     /** End/stop/idle/retirement all keep physical leases until body AND resource cleanup drain. */
     fun settleInactive(task: Task) { settle(task, explicitFinish = false) }
 
-    private fun settle(task: Task, explicitFinish: Boolean, retryTaskId: Long? = null, expected: PhoneTasks.Snapshot? = null,
-                       forceRelease: ((Long) -> Unit)? = null): PhoneTasks.Owner? {
+    private fun settle(task: Task, explicitFinish: Boolean, retryTaskId: Long? = null, expected: PhoneTasks.Snapshot? = null): PhoneTasks.Owner? {
         val retry = retryTaskId != null
         val state: PhoneTasks.Snapshot
         val shouldFinish: Boolean
@@ -789,9 +768,6 @@ class PhoneTaskSessions(
         synchronized(lock) {
             if (retryTaskId != null) {
                 if ((task.retired ?: task.tasks.snapshot()).id != retryTaskId) return null
-                // Never queue a destructive retry behind cleanup or apply it to a successor.
-                if (forceRelease != null && (task.closing || task.resourcesReleased || task !in backgroundHolders ||
-                    task.resourceTaskId != retryTaskId)) return null
                 if (task.closing) {
                     // Journal-only closing has already released physical resources.
                     if (!task.resourcesReleased) task.cleanupRetryTaskId = retryTaskId
@@ -819,8 +795,7 @@ class PhoneTaskSessions(
                     val ended = if (shouldFinish && task.retired == null) task.pendingFinish ?: task.tasks.finishScope(state.id) else null
                     synchronized(lock) { task.pendingFinish = ended }
                     if (!task.resourcesReleased) releasePhysical(task, task.resourceTaskId,
-                        tryPark = forceRelease == null && ended != null && shouldFinish && !state.stopped,
-                        release = forceRelease ?: settleResources)
+                        tryPark = ended != null && shouldFinish && !state.stopped)
                     synchronized(lock) { task.journalEnded = true }
                     if (!clearJournal(task)) return@dispatchCleanup
                     synchronized(lock) {
@@ -919,29 +894,20 @@ class PhoneTaskSessions(
     }
 
     /** A user retry only repeats cleanup for the original physical task; it never resumes work. */
-    fun retryCleanup(taskId: Long): Boolean = retryCleanup(taskId, null)
-
-    fun forceCleanup(taskId: Long): Boolean {
-        val release = forceClearResources ?: return false
-        return retryCleanup(taskId, release)
-    }
-
-    private fun retryCleanup(taskId: Long, forceRelease: ((Long) -> Unit)?): Boolean {
+    fun retryCleanup(taskId: Long): Boolean {
         val pending = synchronized(lock) { parked[taskId]?.takeIf { it.cleanupFailed } }
-        if (pending != null) return releaseParked(pending, forceRelease = forceRelease)
+        if (pending != null) return releaseParked(pending)
         val task = synchronized(lock) {
             (entries.values + retiring).firstOrNull {
-                (it.cleanupFailed || forceRelease == null && it.closing && !it.resourcesReleased) &&
+                (it.cleanupFailed || it.closing && !it.resourcesReleased) &&
                     (it.retired ?: it.tasks.snapshot()).id == taskId
             }
         } ?: return false
-        settle(task, explicitFinish = false, retryTaskId = taskId, forceRelease = forceRelease)
-        return synchronized(lock) {
-            task.resourcesReleased && !task.cleanupFailed && !task.closing && (forceRelease == null || taskId !in parked)
-        }
+        settle(task, explicitFinish = false, retryTaskId = taskId)
+        return synchronized(lock) { task.resourcesReleased && !task.cleanupFailed && !task.closing }
     }
 
-    private fun releasePhysical(task: Task, taskId: Long, tryPark: Boolean = false, release: (Long) -> Unit = settleResources) {
+    private fun releasePhysical(task: Task, taskId: Long, tryPark: Boolean = false) {
         val session = task.sessionId
         val run = task.runId
         // Concurrent runs can already own separate slots. Retire each screen under its physical task ID.
@@ -957,7 +923,7 @@ class PhoneTaskSessions(
                 }
             }
         } else false
-        if (!retained) release(taskId) // Original owner only; may block in platform IPC.
+        if (!retained) settleResources(taskId) // Original owner only; may block in platform IPC.
         val retiredWorker = synchronized(lock) {
             task.resourcesReleased = true
             if (mainHolder === task) mainHolder = null
@@ -1042,12 +1008,10 @@ class PhoneTaskSessions(
         return true
     }
 
-    private fun releaseParked(screen: Parked, idleOnly: Boolean = false, forceRelease: ((Long) -> Unit)? = null,
-                              dispatch: (() -> Unit) -> Unit = dispatchCleanup): Boolean {
+    private fun releaseParked(screen: Parked, idleOnly: Boolean = false, dispatch: (() -> Unit) -> Unit = dispatchCleanup): Boolean {
         synchronized(lock) {
             if (parked[screen.taskId] !== screen ||
                 idleOnly && clock() - screen.idleSince < PARK_IDLE_MS) return false
-            if (forceRelease != null && (!screen.cleanupFailed || screen.releasing)) return false
             if (screen.releasing) {
                 if (!idleOnly) screen.closeRequested = true
                 return false
@@ -1057,7 +1021,7 @@ class PhoneTaskSessions(
         dispatch {
             var idleAttempt = idleOnly
             do {
-                val confirmed = try { (forceRelease ?: settleResources)(screen.taskId); true } catch (_: Exception) { false }
+                val confirmed = try { settleResources(screen.taskId); true } catch (_: Exception) { false }
                 val retry = synchronized(lock) {
                     val requested = idleAttempt && !confirmed && screen.closeRequested
                     screen.closeRequested = false
@@ -1364,6 +1328,7 @@ class PhoneTaskSessions(
     companion object {
         // l10n:keep agent resource admission
         private const val BACKGROUND_UNAVAILABLE = "后台屏当前无法接纳新任务，本次没有操作。请检查后台通道状态后重试。"
+        private const val PARKED_MESSAGE = "旧后台屏尚未确认释放，本次没有操作。下次后台请求会自动重试清理，不会重放旧动作。" // l10n:keep agent resource result
         internal const val PARK_IDLE_MS = 10 * 60 * 1000L
         private const val MAX_APPS_PER_SCOPE = 16
         // An implementation memory bound, not a measured throughput limit. Never evict a fence.

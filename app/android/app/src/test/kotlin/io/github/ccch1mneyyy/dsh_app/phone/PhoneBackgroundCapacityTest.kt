@@ -11,56 +11,6 @@ import org.junit.Test
 
 /** Actual registry, preparation, Core, owner ledger and workers; only device services are fake. */
 class PhoneBackgroundCapacityTest {
-    @Test fun aLocalRequestCannotEvictAnotherHostsParkedScreen() {
-        Fixture(park = { true }).use { f ->
-            val source = PhoneTaskSessions.CompanionDomain()
-            val caller = PhoneCaller("remote", "run", "call", runLifecycle = 1)
-            val admission = f.sessions.admitFrom(caller, companionDomain = source)
-            assertFalse(f.sessions.run(admission, PhoneToolCatalog.SCREEN, mapOf("background" to true)).isError)
-            f.sessions.settleEnd(checkNotNull(f.sessions.admitEndFrom("remote", "run", companionDomain = source)))
-            val released = CountDownLatch(1)
-            f.cleanup = { released.countDown() }
-            val waiting = f.waitFor("B", "background")
-            val b = f.pool.submit<ToolOutput> { f.open("B", f.b) }
-            assertTrue(waiting.await(3, TimeUnit.SECONDS))
-            assertEquals(1L, released.count)
-            f.sessions.closeCompanionDisplays(source)
-            assertFalse(b.get(3, TimeUnit.SECONDS).isError)
-        }
-    }
-
-    @Test fun waitingBeforePark() {
-        Fixture(park = { true }).use { f ->
-            val released = CountDownLatch(1)
-            f.cleanup = { released.countDown() }
-            assertFalse(f.open("A").isError)
-            val waiting = f.waitFor("B", "background")
-            val b = f.pool.submit<ToolOutput> { f.open("B", f.b) }
-            assertTrue(waiting.await(3, TimeUnit.SECONDS))
-            f.end("A")
-            if (!released.await(2, TimeUnit.SECONDS)) {
-                f.time.addAndGet(30_001); f.capacity(1)
-            }
-            val output = b.get(3, TimeUnit.SECONDS)
-            assertFalse("release attempts=${1-released.count}; ${output.text}", output.isError)
-        }
-    }
-
-    @Test fun retainedScreenExplainsFailure() {
-        Fixture(park = { true }).use { f ->
-            f.cleanup = { error("taskScreenRetained") }
-            assertFalse(f.open("A").isError)
-            val old = checkNotNull(f.task("A").tasks.activeOwner()).taskId
-            f.end("A")
-            val b = f.pool.submit<ToolOutput> { f.open("B", f.b) }
-            val output = b.get(3, TimeUnit.SECONDS)
-            assertTrue(output.isError)
-            assertEquals(1, f.sessions.backgroundHeldSlots())
-            assertTrue(output.text, output.text.contains("清理"))
-            assertTrue(output.text, output.text.contains("任务 $old"))
-        }
-    }
-
     private class Fixture(val park: ((Long) -> Boolean)? = null) : AutoCloseable {
         val time = AtomicLong(1_000)
         private val ids = AtomicLong()
@@ -79,7 +29,6 @@ class PhoneBackgroundCapacityTest {
         @Volatile var open: (PhoneAppIdentity) -> ActionResult = { ActionResult(true, "opened", backgroundOpenConfirmed = true) }
         @Volatile var changed: () -> Unit = {}
         @Volatile var cleanup: (Long) -> Unit = {}
-        @Volatile var forceCleanup: (Long) -> Unit = { error("unexpected force release") }
         private fun core(tasks: PhoneTasks): PhoneCore {
             val ledger = PhoneTaskObservations(tasks)
             val drivers = PhoneScreen.entries.associateWith { screen -> object : PhoneDriver {
@@ -120,7 +69,6 @@ class PhoneBackgroundCapacityTest {
         private val legacy = PhoneTasks(clock = time::get, idSource = ids::incrementAndGet)
         val sessions = PhoneTaskSessions(time::get, ids::incrementAndGet,
             { tasks, _ -> core(tasks) }, legacy, core(legacy), { changed() }, settleResources = { cleanup(it) },
-            forceClearResources = { forceCleanup(it) },
             createBackgroundWorker = { SerialWorker("capacity-background", time::get) { false }.also { backgroundWorkers += it } },
             backgroundCapacity = { limit }, parkScreen = park, prepareBackground = { task, owner -> prepare(task, owner) })
         fun task(session: String) = sessions.all().single { it.sessionId == session }
@@ -153,70 +101,6 @@ class PhoneBackgroundCapacityTest {
         }
         fun end(session: String) { sessions.admitEnd(session, "run")?.let(sessions::settleEnd) }
         override fun close() { pool.shutdownNow(); worker.shutdown(); backgroundWorkers.toList().forEach { it.shutdown() } }
-    }
-
-    @Test fun forceCleanupRequiresAFailedBackgroundReleaseAndAReceiptFromThatOwnerOnly() {
-        Fixture().use { f ->
-            f.capacity(2)
-            assertFalse(f.open("A").isError)
-            assertFalse(f.open("B", f.b).isError)
-            val id = f.task("A").tasks.snapshot().id
-            val other = checkNotNull(f.task("B").tasks.activeOwner())
-            val forced = mutableListOf<Long>()
-            f.forceCleanup = { forced += it; error("release unconfirmed") }
-            f.cleanup = { error("taskScreenRetained") }
-            assertFalse(f.sessions.forceCleanup(id))
-            assertFalse(f.sessions.forceCleanup(-1))
-            assertTrue(f.sessions.stop(f.task("A"), "stop"))
-            assertFalse(f.sessions.retryCleanup(id))
-            assertTrue(forced.isEmpty())
-            assertFalse(f.sessions.forceCleanup(id))
-            assertTrue(f.task("A").cleanupFailed)
-            assertFalse(f.sessions.resume(f.task("A")))
-            assertEquals(2, f.sessions.backgroundHeldSlots())
-            f.forceCleanup = { forced += it; assertFalse(f.sessions.forceCleanup(it)) }
-            assertTrue(f.sessions.forceCleanup(id))
-            assertFalse(f.sessions.forceCleanup(id))
-            assertEquals(listOf(id, id), forced)
-            assertEquals(1, f.sessions.backgroundHeldSlots())
-            assertTrue(f.task("B").tasks.isCurrent(other))
-            assertTrue(f.task("A").tasks.snapshot().stopped)
-            assertTrue(f.sessions.resume(f.task("A")))
-        }
-    }
-
-    @Test fun forceCleanupNeverReleasesTheMainHolder() {
-        Fixture().use { f ->
-            assertFalse(f.screen("main").isError)
-            val id = f.task("main").tasks.snapshot().id
-            f.cleanup = { error("release unconfirmed") }
-            assertTrue(f.sessions.stop(f.task("main"), "stop"))
-            assertTrue(f.task("main").cleanupFailed)
-            f.forceCleanup = { throw AssertionError("main release must not reach force callback") }
-            assertFalse(f.sessions.forceCleanup(id))
-            assertTrue(f.task("main").cleanupFailed)
-        }
-    }
-
-    @Test fun parkedForceCleanupRejectsBusyOrHealthyScreensAndRetainsUnconfirmedOnes() {
-        Fixture(park = { true }).use { f ->
-            assertFalse(f.open("A").isError)
-            val id = f.task("A").tasks.snapshot().id
-            f.end("A")
-            val forced = mutableListOf<Long>()
-            f.forceCleanup = { forced += it; assertFalse(f.sessions.forceCleanup(id)); error("release unconfirmed") }
-            assertFalse(f.sessions.forceCleanup(id))
-            f.cleanup = { error("taskScreenRetained") }
-            assertTrue(f.sessions.stopParked(id))
-            assertFalse(f.sessions.forceCleanup(id))
-            assertEquals(true, f.sessions.parkedDisplay(id)?.get("cleanupFailed"))
-            assertEquals(1, f.sessions.backgroundHeldSlots())
-            f.forceCleanup = { forced += it }
-            assertTrue(f.sessions.forceCleanup(id))
-            assertFalse(f.sessions.forceCleanup(id))
-            assertEquals(listOf(id, id), forced)
-            assertEquals(0, f.sessions.backgroundHeldSlots())
-        }
     }
 
     @Test fun onlyAnAttributedBackgroundHolderCanEnterTheParkingCallback() {
@@ -345,25 +229,6 @@ class PhoneBackgroundCapacityTest {
             assertEquals(listOf("release ${old.taskId}", "prepare", "read"), order)
             assertNotNull(f.sessions.parkedDisplay(other.taskId))
             assertEquals(2, f.sessions.backgroundHeldSlots())
-        }
-    }
-
-    @Test fun idleParkedScreenFromAnotherSessionIsEvictedWhenCapacityIsFull() {
-        Fixture(park = { true }).use { f ->
-            // Default capacity is 1: once session A finishes and parks its screen, session B must
-            // automatically evict A's idle parked residue instead of blocking for 30s and failing.
-            val releases = mutableListOf<Long>()
-            f.cleanup = { releases += it }
-            assertFalse(f.open("A").isError)
-            val firstId = checkNotNull(f.task("A").tasks.activeOwner()).taskId
-            f.end("A")
-            assertEquals(1, f.sessions.backgroundHeldSlots())
-            assertNotNull(f.sessions.parkedDisplay(firstId))
-
-            assertFalse(f.open("B", f.b).isError)
-            assertEquals(listOf(firstId), releases)
-            assertNull(f.sessions.parkedDisplay(firstId))
-            assertEquals(1, f.sessions.backgroundHeldSlots())
         }
     }
 

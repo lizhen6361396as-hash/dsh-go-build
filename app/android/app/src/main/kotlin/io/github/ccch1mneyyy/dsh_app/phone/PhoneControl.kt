@@ -21,7 +21,6 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
-import io.github.ccch1mneyyy.dsh_app.BuildConfig
 import io.github.ccch1mneyyy.dsh_app.MainActivity
 import io.github.ccch1mneyyy.dsh_app.R
 import io.github.ccch1mneyyy.dsh_app.notify.LiveActivity
@@ -31,8 +30,6 @@ import io.github.ccch1mneyyy.dsh_app.phone.a11y.PhoneA11yService
 import io.github.ccch1mneyyy.dsh_app.phone.background.HandoffMoveState
 import io.github.ccch1mneyyy.dsh_app.phone.background.BackgroundControl
 import io.github.ccch1mneyyy.dsh_app.phone.background.BackgroundPreview
-import io.github.ccch1mneyyy.dsh_app.phone.background.ManualBackground
-import io.github.ccch1mneyyy.dsh_app.phone.a11y.hasRunningBackgroundTask
 import io.github.ccch1mneyyy.dsh_app.phone.background.SecureSettingsGrant
 import io.github.ccch1mneyyy.dsh_app.phone.skills.PhoneSkillReplayApps
 import io.github.ccch1mneyyy.dsh_app.phone.skills.PhoneSkillReplaySelections
@@ -249,7 +246,6 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
             refreshScreenOff()
         },
         settleResources = { taskId -> background.endTask(taskId) },
-        forceClearResources = { taskId -> background.forceEndTask(taskId) },
         parkScreen = { taskId -> background.parkSealedTask(taskId) },
         parkedCleanupChanged = ::refreshScreenOff,
         dispatchCleanup = { action ->
@@ -405,7 +401,6 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
 
     private fun onSessionTask(task: PhoneTasks, state: PhoneTasks.Snapshot) {
         trace.state(task, state)
-        syncTaskAwake()
         if (!state.active || state.paused || state.stopped) {
             if (shellLazy.isInitialized()) shell.cancel(state.id)
         }
@@ -434,7 +429,7 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
     private val backgroundLazy: Lazy<BackgroundControl> = lazy {
         BackgroundControl.get(app).also { bg ->
             // Never enter registry from a BackgroundControl callback's ownership monitor.
-            bg.onStatusChanged = { ticker.execute { sessions.backgroundCapacityChanged(); syncTaskAwake() } }
+            bg.onStatusChanged = { ticker.execute { sessions.backgroundCapacityChanged() } }
             bg.onPreviewChanged = { main.post { if (previewLazy.isInitialized()) preview.refresh() } }
             bg.localOcrAllowed = { target ->
                 isEnabled() && !isLocked() && target.packageName != app.packageName &&
@@ -530,19 +525,6 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         sessions.all().any { it.tasks.activeOwner() != null } ||
             (selfCheckLazy.isInitialized() && selfCheck.needsReceiver) ||
             (traceSelfCheckLazy.isInitialized() && traceSelfCheck.needsReceiver)
-
-    /**
-     * Only an active, unpaused background-screen task may hold the screen through the switch:
-     * main-screen tasks keep their own windows, a paused task must not keep it lit, and another
-     * session's background task counts while any one of them runs.
-     */
-    private fun syncTaskAwake() {
-        main.post {
-            val bg = existingBackground()
-            val running = bg != null && (listOf(tasks) + sessions.all().map { it.tasks }).hasRunningBackgroundTask(bg::hasTask)
-            PhoneRegistry.overlayGate?.keepAwake(running)
-        }
-    }
 
     init {
         flutterPrefs.registerOnSharedPreferenceChangeListener(operatorPreferenceListener)
@@ -861,7 +843,6 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
     internal fun localSessionRemoved(launch: Long, session: String): Boolean = sessions.sessionRemoved(launch, session)
     internal fun closeCompanionDisplays(domain: PhoneTaskSessions.CompanionDomain) = sessions.closeCompanionDisplays(domain)
     fun retryTaskCleanup(taskId: Long): Boolean = sessions.retryCleanup(taskId)
-    fun forceCleanupTask(taskId: Long): Boolean = sessions.forceCleanup(taskId)
     fun resumeTask(taskId: Long): Boolean {
         val record = sessions.task(taskId) ?: return false
         val expected = record.tasks.snapshot()
@@ -927,7 +908,6 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
     }
 
     fun taskState(taskId: Long): PhoneTasks? = sessions.task(taskId)?.tasks
-    fun backgroundOnly(taskId: Long) = sessions.task(taskId)?.core?.displayRoute?.backgroundOnly(taskId) == true
     fun taskBusy(taskId: Long): Boolean = sessions.task(taskId)?.let(sessions::isBusy) == true
     fun taskSession(taskId: Long): String? = sessions.task(taskId)?.sessionId
     fun completedTask(taskId: Long, runId: String, generation: Long): PhoneTasks.Owner? = sessions.completed(taskId, runId, generation)
@@ -975,7 +955,6 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
 
     private fun onTask(s: PhoneTasks.Snapshot) {
         trace.state(tasks, s)
-        syncTaskAwake()
         if (!s.active || s.paused || s.stopped) {
             if (shellLazy.isInitialized()) shell.cancel(s.id)
         }
@@ -1029,35 +1008,8 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
 
     data class LiveTask(val id: Long, val line: String?, val app: String?, val paused: Boolean)
 
-    /** Use the displayed owner, not preview availability (which can disappear during a handoff). */
-    internal fun isMainOverlayTask(controls: TaskControls): Boolean {
-        val selected = displaySelection.view() ?: return false
-        val owner = selected.owner
-        if (controls.taskId != owner.taskId || controls.lifecycle != owner.lifecycle) return false
-        val bg = existingBackground() ?: return true
-        return !bg.ownsTask(owner) || (!bg.hasTask(owner) &&
-            sessions.task(owner.taskId)?.core?.displayRoute?.selected(owner) == PhoneScreen.MAIN)
-    }
-
     fun takeOverCandidate(takeover: HandoffTakeover?): HandoffTakeover? =
         takeover?.takeIf { background.ownsTask(it.owner) }
-
-    internal fun manualBackground(controls: TaskControls?, card: HandoffTakeover?): ManualBackground? {
-        val id = card?.owner?.taskId ?: controls?.taskId ?: return null
-        val record = sessions.task(id) ?: return null
-        val owner = record.tasks.activeOwner(id) ?: return null
-        val target = background.previewTarget(id) ?: return null
-        if (!record.core.mayTakeOver(owner)) return null
-        if (card != null) {
-            if (!record.core.selectInPlace(card)) return null
-        } else if (controls == null || controls.lifecycle != owner.lifecycle ||
-            !controls.isCurrentDisplay() || !controls.setPaused(true)) return null
-        return ManualBackground(target, current = {
-            background.previewTarget(id) === target && record.core.mayTakeOver(owner) &&
-                if (card != null) record.core.inPlaceCurrent(card)
-                else controls != null && controls.isCurrentDisplay() && controls.isPaused()
-        }, ready = { card != null || record.tasks.pausedForManualInput })
-    }
 
     fun foregroundLine(): String? = liveTask()?.let { foregroundLine(it) }
 
@@ -1482,7 +1434,6 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
     }
 
     override fun onAccessibilityChanged(connected: Boolean) {
-        syncTaskAwake()
         if (isEnabled()) {
             ticker.execute {
                 keep()
@@ -1541,7 +1492,7 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
     override fun beforeHandoff(screen: PhoneScreen, owner: PhoneTasks.Owner): String? {
         if (screen != PhoneScreen.BACKGROUND) return null
         check(background.hasTask(owner)) { "原后台屏当前不可用，请核对任务状态。" } // l10n:keep agent handoff result
-        return "后台屏和应用已保留。可在悬浮卡点「放大并接手」直接操作后台屏，或点「在主屏接手」。完成后点「继续」重新读屏。" // l10n:keep agent handoff result
+        return "后台屏和应用已保留，停在刚才的页面。需要亲自操作时可点「在主屏接手」。操作完点「继续」，将先重新读取主屏。" // l10n:keep agent handoff result
     }
 
     override fun a11yState(): A11yState = when {
@@ -1550,13 +1501,10 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         else -> A11yState.DISABLED
     }
 
-    override val followTaskDisplay: Boolean get() = BuildConfig.EVA_BUILD
-    override fun preferBackground() = existingBackground()?.modeSelected ?: BackgroundControl.hasKeptMode(app)
-
     override fun backgroundUnavailable(): String {
         val reason = (backgroundStatus()["reason"] as? String)?.let { "（$it）" } ?: ""
         // l10n:keep agent stop reason
-        return "不打扰模式（后台屏）不可用$reason。不要自动切换主屏；请用户检查 设置 → 手机操控 → 不打扰模式 的授权和连接。"
+        return "不打扰模式（后台屏）用不了$reason。只能在主屏操作；要用后台屏请用户到 设置 → 手机操控 → 不打扰模式 开通。"
     }
 
     override fun system(): SystemApi = system

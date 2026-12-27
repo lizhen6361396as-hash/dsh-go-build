@@ -71,12 +71,11 @@ internal class BackgroundDisplayIo<C : Any> {
         finishUnused()
     }
 
-    fun <T> call(localOverlay: Boolean = false, block: () -> T): T {
+    fun <T> call(block: () -> T): T {
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
         synchronized(lock) {
             check(!releaseStarted) { "Background resource admission was stopped" }
             activeCalls++
-            if (localOverlay) overlayCalls++
         }
         try {
             return await(io.submit(Callable {
@@ -84,11 +83,7 @@ internal class BackgroundDisplayIo<C : Any> {
                 block()
             }))
         } finally {
-            synchronized(lock) {
-                activeCalls--
-                if (localOverlay) overlayCalls--
-                finishUnused()
-            }
+            synchronized(lock) { activeCalls--; finishUnused() }
         }
     }
 
@@ -116,10 +111,6 @@ internal class BackgroundDisplayIo<C : Any> {
         }
     }
 
-    // Like previews, manual operations have no outer Agent drain fence. Sealing rejects
-    // pending sends; cleanup still queues behind any committed I/O on the pinned worker.
-    private var overlayCalls = 0
-
     /** Cleanup may enter with a cancelled caller, but uses the same protected worker and peer. */
     fun release(block: (C) -> Boolean): Boolean {
         val peer = synchronized(lock) {
@@ -128,7 +119,7 @@ internal class BackgroundDisplayIo<C : Any> {
             if (completed) return true
             // Agent bodies still own their outer drain fence. A preview has no outer worker:
             // cleanup queues on this SAME I/O lane, after its actual reply, without interrupting it.
-            if (activeCalls > previewCalls + overlayCalls || releasing) return false
+            if (activeCalls > previewCalls || releasing) return false
             releasing = true
             checkNotNull(pinned)
         }

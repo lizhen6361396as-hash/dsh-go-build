@@ -607,7 +607,6 @@ class PhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
                 }
             }
             "retryTaskCleanup" -> async(result) { taskId(call)?.let(control::retryTaskCleanup) == true }
-            "forceCleanupTask" -> async(result) { taskId(call)?.let(control::forceCleanupTask) == true }
             "resumeTask" -> result.success(taskId(call)?.let(control::resumeTask) == true)
             "pauseTask" -> result.success(taskId(call)?.let { control.pauseTask(it, call.argument<Boolean>("paused") == true) } == true)
             "finishTask" -> finishTask(call, result)
@@ -865,7 +864,6 @@ class PhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
             val closed = scope != null
             val busy = !closed && taskId != null && control.taskBusy(taskId)
             val waitingOwner = scope ?: if (matches) state?.activeOwner(taskId) else null
-            val returnToApp = reopen && (taskId == null || !control.backgroundOnly(taskId))
             main.post {
                 PhoneTaskReturn(
                     current = { attached && promptOwner === pluginOwner && waitingOwner != null && taskId != null && control.taskOwnerCurrent(taskId, waitingOwner) },
@@ -874,7 +872,7 @@ class PhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
                     notify = { taskId != null && control.notificationGate.notifyFinished(taskId, returnSession, host) },
                     schedule = { delay, block -> main.postDelayed(block, delay) },
                     clock = SystemClock::elapsedRealtime,
-                ).start(closed, busy, returnToApp, result::success)
+                ).start(closed, busy, reopen, result::success)
             }
         }
     }

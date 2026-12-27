@@ -203,7 +203,6 @@ class FakePhoneNative {
   Future<bool> Function(String)? onAcknowledgeInterruption;
   Future<bool> Function()? onRetryInterruption;
   Future<bool> Function(int)? onRetryCleanup;
-  Future<bool> Function(int)? onForceCleanup;
 
   /// The 悬浮条 settings as the native side keeps them.
   Map<String, Object?> overlay = {'idleOpacity': 0.7, 'autoCollapse': false};
@@ -283,8 +282,6 @@ class FakePhoneNative {
         return true;
       case 'retryTaskCleanup':
         return onRetryCleanup?.call(args['taskId'] as int) ?? true;
-      case 'forceCleanupTask':
-        return onForceCleanup?.call(args['taskId'] as int) ?? true;
       case 'acknowledgeTaskInterruption':
         return onAcknowledgeInterruption?.call(args['batchToken'] as String) ?? false;
       case 'retryTaskInterruptionStorage':
