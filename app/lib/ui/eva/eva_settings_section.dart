@@ -174,8 +174,8 @@ class _EvaAppearanceSectionState extends ConsumerState<EvaAppearanceSection> {
                     : '首页四个入口与四个界面之间的转场风格',
                 segments: const [
                   PillSegment(EvaSwitchFx.slide, '侧滑'),
-                  PillSegment(EvaSwitchFx.fade, '淡入'),
                   PillSegment(EvaSwitchFx.zoom, '推进'),
+                  PillSegment(EvaSwitchFx.flip, '翻转'),
                   PillSegment(EvaSwitchFx.glitch, '故障'),
                   PillSegment(EvaSwitchFx.none, '关闭'),
                 ],

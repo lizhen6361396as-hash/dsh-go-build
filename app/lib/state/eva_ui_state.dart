@@ -27,8 +27,8 @@ enum EvaBgPreset { gallery, silhouette, classic, beach }
 /// Transition effect when moving between Home and its four entries / tabs.
 enum EvaSwitchFx {
   slide('侧滑'),
-  fade('淡入'),
   zoom('推进'),
+  flip('翻转'),
   glitch('故障'),
   none('关闭');
 

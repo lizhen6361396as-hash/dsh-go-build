@@ -6,10 +6,10 @@ import '../../state/eva_ui_state.dart' show EvaSwitchFx;
 
 /// Duration of each page-switch effect.
 Duration evaSwitchFxDuration(EvaSwitchFx fx) => switch (fx) {
-  EvaSwitchFx.slide => const Duration(milliseconds: 380),
-  EvaSwitchFx.fade => const Duration(milliseconds: 280),
-  EvaSwitchFx.zoom => const Duration(milliseconds: 340),
-  EvaSwitchFx.glitch => const Duration(milliseconds: 260),
+  EvaSwitchFx.slide => const Duration(milliseconds: 420),
+  EvaSwitchFx.zoom => const Duration(milliseconds: 420),
+  EvaSwitchFx.flip => const Duration(milliseconds: 460),
+  EvaSwitchFx.glitch => const Duration(milliseconds: 280),
   EvaSwitchFx.none => const Duration(milliseconds: 1),
 };
 
@@ -19,22 +19,50 @@ Widget evaApplySwitchFx(
   double t,
   Widget child, {
   Color accent = const Color(0xFFCB190F),
+  bool leaving = false,
 }) {
   final raw = t.clamp(0.0, 1.0);
   final e = Curves.easeOutCubic.transform(raw);
   return switch (fx) {
     EvaSwitchFx.none => child,
-    EvaSwitchFx.fade => Opacity(opacity: e, child: child),
-    EvaSwitchFx.slide => Opacity(
-      opacity: e,
-      child: Transform.translate(offset: Offset(34 * (1 - e), 0), child: child),
-    ),
-    EvaSwitchFx.zoom => Opacity(
-      opacity: e,
-      child: Transform.scale(scale: 0.93 + 0.07 * e, child: child),
-    ),
-    EvaSwitchFx.glitch => _EvaGlitchFx(t: raw, accent: accent, child: child),
+    EvaSwitchFx.slide => _evaSlideFx(e, child, leaving),
+    EvaSwitchFx.zoom => _evaZoomFx(e, child, leaving),
+    EvaSwitchFx.flip => _evaFlipFx(e, child, leaving),
+    EvaSwitchFx.glitch =>
+      leaving ? Opacity(opacity: e, child: child) : _EvaGlitchFx(t: raw, accent: accent, child: child),
   };
+}
+
+Widget _evaSlideFx(double e, Widget child, bool leaving) {
+  if (leaving) {
+    // 旧页淡出并小幅左移，新页整屏从右滑入，层次分明
+    return Opacity(
+      opacity: e,
+      child: FractionalTranslation(translation: Offset(-0.12 * (1 - e), 0), child: child),
+    );
+  }
+  return FractionalTranslation(translation: Offset(1 - e, 0), child: child);
+}
+
+Widget _evaZoomFx(double e, Widget child, bool leaving) {
+  if (leaving) {
+    return Opacity(opacity: e, child: Transform.scale(scale: 1 + 0.08 * (1 - e), child: child));
+  }
+  return Opacity(
+    opacity: (0.25 + 0.75 * e).clamp(0.0, 1.0),
+    child: Transform.scale(scale: 0.55 + 0.45 * e, child: child),
+  );
+}
+
+Widget _evaFlipFx(double e, Widget child, bool leaving) {
+  final angle = (1 - e) * (math.pi / 2) * (leaving ? -1 : 1);
+  final m = Matrix4.identity()
+    ..setEntry(3, 2, 0.0014)
+    ..rotateY(angle);
+  return Opacity(
+    opacity: (0.2 + 0.8 * e).clamp(0.0, 1.0),
+    child: Transform(alignment: Alignment.center, transform: m, child: child),
+  );
 }
 
 /// Transition builder for [AnimatedSwitcher] / [PageRouteBuilder].
@@ -49,7 +77,10 @@ Widget evaBuildSwitchFx(
   return AnimatedBuilder(
     animation: animation,
     child: child,
-    builder: (context, c) => evaApplySwitchFx(fx, animation.value, c!, accent: accent),
+    builder: (context, c) {
+      final leaving = animation.status == AnimationStatus.reverse;
+      return evaApplySwitchFx(fx, animation.value, c!, accent: accent, leaving: leaving);
+    },
   );
 }
 
