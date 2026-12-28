@@ -34,6 +34,16 @@ export const agyRelease = {
   dir: '/usr/local/bin',
 };
 
+/** The version the official agy release manifest names; only read on an explicit update check. */
+export async function latestAgyReleaseVersion({ signal } = {}) {
+  if (!agyRelease.platform) return undefined;
+  const response = await fetch(`${agyRelease.manifests}/${agyRelease.platform}.json`, { signal });
+  if (!response.ok) throw new Error(`agy release manifest failed: HTTP ${response.status}`);
+  const manifest = await response.json();
+  const version = typeof manifest?.version === 'string' ? manifest.version.trim() : '';
+  return version || undefined;
+}
+
 /** What installing `id` puts on this host, when the bridge can install it. */
 export function installationOf(id, module) {
   if (id === 'claude') return { kind: 'claude-sdk', version: module.CLAUDE_SDK_VERSION };

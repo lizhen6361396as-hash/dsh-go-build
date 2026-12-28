@@ -35,7 +35,7 @@ import { bundledClaude, claudeSdkInstalledVersion, useInstalledClaudeSdk } from 
 import { CliEnvironmentManager, dshCliEnv, fallbackLocateExecutable, normalizeEnv, pathKeyOf, splitPathEnv } from './cli-env.js';
 import { CliPaths } from './cli-paths.js';
 import { WslScanner, indexWslMatches } from './wsl-scan.js';
-import { installationOf, installAgent } from './agent-install.js';
+import { installationOf, installAgent, latestAgyReleaseVersion } from './agent-install.js';
 import { CustomAcpAgents, customAgentRow } from './custom-acp.js';
 import { cleanAgentDiagnostic } from './diagnostics.js';
 import { activeApiKey, agyApiKeyEnv, API_KEY_BACKENDS, listApiKeys, removeApiKey, saveApiKey, useApiKey } from './api-keys.js';
@@ -215,6 +215,7 @@ export class AgentHub {
   #uncleaned = new Set(); // StagedImages of retired sessions whose removal failed
   #uncleanedUploads = new Set();
   #installing = new Map();
+  #agyLatest = { at: 0, version: '' };
   #installTimeoutMs;
   #stopInstall = new AbortController();
   #login = new AgentLogin({
@@ -451,6 +452,20 @@ export class AgentHub {
 
   #dataDir(backendId) {
     return join(this.#dataRoot, 'backends', backendId.replace(/[^A-Za-z0-9._-]/g, '-'));
+  }
+
+  /** The official agy version, fetched only when a person asks for a refresh. */
+  async #latestAgyVersion() {
+    const now = Date.now();
+    if (this.#agyLatest.version && now - this.#agyLatest.at < 10 * 60_000) return this.#agyLatest.version;
+    try {
+      const version = await latestAgyReleaseVersion({ signal: AbortSignal.timeout(8_000) });
+      if (version) this.#agyLatest = { at: now, version };
+      return version;
+    } catch (error) {
+      this.#debug(`acp:agy latest release check failed (${error?.message ?? error})`);
+      return undefined;
+    }
   }
 
   async #agyModels() {
@@ -720,6 +735,9 @@ export class AgentHub {
         }
       }
       const install = detection?.installed === false && detection?.status !== 'checking' && installationOf(backend.id, module);
+      const latestVersion = !install && !fast && refresh && backend.id === 'acp:agy' && detection?.installed === true
+        ? await this.#latestAgyVersion()
+        : undefined;
       const apiKey = API_KEY_BACKENDS.has(backend.id) ? activeApiKey(this.#dataDir(backend.id), backend.id) : undefined;
       const activeChannel = activeChannelSummary(join(this.#dataRoot, 'model-channels.json'), id => this.#dataDir(id), backend.id);
       const oauth = detectOAuth(backend.id, {
@@ -738,6 +756,7 @@ export class AgentHub {
         // which the App cannot give: it signs them in on the host (login.js).
         ...(backend.id === 'claude' || backend.id === 'acp:pi' ? { loginInSession: false } : {}),
         ...(install ? { install: { kind: install.kind, version: install.version } } : {}),
+        ...(latestVersion ? { latestVersion } : {}),
         // What new sessions run on instead of the account sign-in.
         ...(apiKey ? { apiKey } : {}),
         activeChannel,
